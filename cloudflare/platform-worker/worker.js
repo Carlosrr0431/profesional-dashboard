@@ -249,22 +249,12 @@ export class LiveSync {
   }
 
   async fetch() {
-    const current = await this.ctx.storage.getAlarm();
-    if (!current) await this.ctx.storage.setAlarm(Date.now() + 1000);
     return new Response('ok');
   }
 
   async alarm() {
-    try {
-      await pullLiveTables(this.env);
-    } catch (error) {
-      try {
-        await recordFailure(this.env, 'sync', 'live', error.message || 'No se pudo copiar', null);
-      } catch {
-        // La tabla de fallas no está disponible.
-      }
-    }
-    await this.ctx.storage.setAlarm(Date.now() + 5000);
+    // No reprogramar: la copia cada 5 segundos cargaba Supabase y D1
+    // y llegaba a cortar el guardado del destino.
   }
 }
 
@@ -281,16 +271,6 @@ async function runHeartbeat(env) {
     }
   }
   try {
-    await pullLiveTables(env);
-  } catch (error) {
-    try {
-      await recordFailure(env, 'sync', 'live', error.message || 'No se pudo copiar', null);
-    } catch {
-      // Sin tabla de fallas.
-    }
-  }
-  try {
-    await ensureSync(env);
     await runAppCrons(env);
   } catch (error) {
     try {

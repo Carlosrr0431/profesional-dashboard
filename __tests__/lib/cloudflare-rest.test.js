@@ -14,15 +14,16 @@ describe('archivos en Cloudflare', () => {
 describe('plan de lectura y escritura', () => {
   it('una tabla histórica se lee primero en Cloudflare', () => {
     expect(restPlan('settings', 'GET')).toBe('cloudflare-first');
-    expect(restPlan('google_places_search_cache', 'PATCH')).toBe('cloudflare-then-supabase');
+    expect(restPlan('settings', 'PATCH')).toBe('cloudflare-then-supabase');
   });
 
-  it('viajes y choferes también pasan primero por Cloudflare', () => {
-    expect(restPlan('trips', 'GET')).toBe('cloudflare-first');
-    expect(restPlan('drivers', 'HEAD')).toBe('cloudflare-first');
-    expect(restPlan('trip_tracking', 'GET')).toBe('cloudflare-first');
-    expect(restPlan('trips', 'PATCH')).toBe('cloudflare-then-supabase');
-    expect(restPlan('driver_locations', 'POST')).toBe('cloudflare-then-supabase');
+  it('viajes, choferes y direcciones no pasan por Cloudflare', () => {
+    expect(restPlan('trips', 'GET')).toBe('supabase-only');
+    expect(restPlan('drivers', 'HEAD')).toBe('supabase-only');
+    expect(restPlan('trip_tracking', 'GET')).toBe('supabase-only');
+    expect(restPlan('trips', 'PATCH')).toBe('supabase-only');
+    expect(restPlan('google_place_details_cache', 'POST')).toBe('supabase-only');
+    expect(restPlan('driver_locations', 'POST')).toBe('supabase-only');
   });
 
   it('una búsqueda por id vacío puede completarse desde Supabase', () => {

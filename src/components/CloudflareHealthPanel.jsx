@@ -9,9 +9,9 @@ const SURFACES = [
     fallback: 'Si D1 no responde o no puede traducir la consulta, responde Supabase y el fallo queda abajo.',
   },
   {
-    name: 'Celular, GPS y viajes activos',
-    now: 'Cloudflare copia lo que el celular escribió, cada 5 segundos',
-    fallback: 'Si falta una fila puntual, se lee de Supabase y se guarda en D1.',
+    name: 'Viajes, choferes y direcciones',
+    now: 'Van directo a Supabase',
+    fallback: 'Cloudflare no interviene, para que un fallo de la copia no corte el destino ni el mapa.',
   },
   {
     name: 'Archivos y avisos',
@@ -72,7 +72,7 @@ export default function CloudflareHealthPanel() {
         <div>
           <h1 className="text-[16px] font-bold text-slate-900">Cloudflare</h1>
           <p className="text-[12px] text-slate-500">
-            La base se lee y se escribe en Cloudflare. Supabase responde solo si Cloudflare falla. Si algo falla, queda en esta lista.
+            Viajes, choferes y direcciones van directo a Supabase. El resto se lee en Cloudflare y, si falla, responde Supabase.
           </p>
         </div>
         <button

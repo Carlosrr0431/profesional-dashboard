@@ -275,6 +275,7 @@ export async function proxySupabaseRest(input, init) {
     return directFetch(url, options);
   }
   const plan = restPlan(parsed.table, options.method || 'GET');
+  if (plan === 'supabase-only') return directFetch(url, options);
   if (plan === 'supabase-first') return readSupabaseFirst(url, options, parsed);
   if (plan === 'supabase-then-cloudflare') return writeSupabaseThenCloudflare(url, options, parsed);
   if (plan === 'cloudflare-first') return readCloudflareFirst(url, options, parsed);

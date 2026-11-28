@@ -23,7 +23,26 @@ export function parseSupabaseRest(value) {
   return { rpc: null, table, search: url.search };
 }
 
-export function restPlan(_table, method) {
+const DIRECT_TABLES = new Set([
+  'trips',
+  'drivers',
+  'driver_locations',
+  'dispatch_queue',
+  'trip_dispatch_queue',
+  'trip_dispatch_offers',
+  'trip_tracking',
+  'google_place_details_cache',
+  'google_places_search_cache',
+  'google_places_poi_cache',
+  'google_places_usage',
+  'whatsapp_messages',
+  'whatsapp_conversations',
+  'whatsapp_outbound_queue',
+  'sms_outbound_queue',
+]);
+
+export function restPlan(table, method) {
+  if (DIRECT_TABLES.has(table)) return 'supabase-only';
   const verb = String(method || 'GET').toUpperCase();
   return verb === 'GET' || verb === 'HEAD' ? 'cloudflare-first' : 'cloudflare-then-supabase';
 }
