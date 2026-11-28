@@ -1,5 +1,5 @@
 const STOP_TOKENS = new Set([
-  'calle', 'avenida', 'av', 'avda', 'pasaje', 'pje', 'casa', 'salta', 'capital',
+  'calle', 'avenida', 'av', 'avda', 'casa', 'salta', 'capital',
   'argentina', 'de', 'del', 'la', 'el', 'los', 'las', 'nro', 'numero', 'n',
 ]);
 
@@ -27,12 +27,21 @@ function normalizeToken(token) {
 function contentTokens(value) {
   return foldPinnedQuery(value)
     .split(' ')
-    .filter((token) => token && !STOP_TOKENS.has(token) && (token.length >= 3 || /^\d+$/.test(token)))
+    .filter((token) => token && !STOP_TOKENS.has(token) && (token.length >= 2 || /^\d+$/.test(token)))
     .map(normalizeToken);
 }
 
 /** Hay coincidencia si el nombre guardado tiene todas las palabras que distinguen la búsqueda. */
 function savedAddressMatches(title, query) {
+  const queryNumbers = contentTokens(query).filter((token) => /^\d+$/.test(token)).map(Number);
+  const titleNumbers = contentTokens(title).filter((token) => /^\d+$/.test(token)).map(Number);
+  if (
+    queryNumbers.length
+    && titleNumbers.length
+    && !queryNumbers.some((number) => titleNumbers.includes(number))
+  ) {
+    return false;
+  }
   const distinctive = contentTokens(query).filter((token) => (
     !GENERIC_PLACE_WORDS.has(token) && !/^\d+$/.test(token)
   ));

@@ -35,6 +35,8 @@ describe('punto de Google Maps y dirección guardada', () => {
     expect(savedAddressMatches('Barrio Río Ancho, Casa 2, Gomería', 'barrio san jose')).toBe(false);
     expect(savedAddressMatches('Barrio Río Ancho, Casa 2, Gomería', 'Calle La Rioja 874')).toBe(false);
     expect(savedAddressMatches('Barrio Río Ancho, Casa 2, Gomería', 'rioja 864')).toBe(false);
+    expect(savedAddressMatches('Santa Ana 1, Pasaje 20, Casa 1421', 'Calle Santa Fe 100')).toBe(false);
+    expect(savedAddressMatches('Señora del Carmen, Mza F50, Lote 210', 'Pasaje El Carmen 10')).toBe(false);
     expect(savedAddressMatches('Centro Vecinal Barrio San José', 'barrio san jose')).toBe(true);
     expect(savedAddressMatches(title, 'mitre')).toBe(false);
     expect(savedAddressMatches(
