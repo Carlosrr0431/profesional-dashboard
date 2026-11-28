@@ -1,3 +1,5 @@
+import { buildRestQuery } from './postgrest.js';
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -51,6 +53,8 @@ export default {
       if (request.method === 'GET' && url.pathname === '/failures') return listFailures(env);
       if (request.method === 'GET' && url.pathname === '/jobs') return listJobs(env);
       if (request.method === 'POST' && url.pathname === '/failures') return addFailure(request, env);
+      if (request.method === 'POST' && url.pathname === '/relay') return relay(request, env);
+      if (request.method === 'POST' && url.pathname === '/import') return importRows(request, env);
       if (request.method === 'POST' && url.pathname === '/mirror/trip') return mirrorTrip(request, env);
       if (request.method === 'POST' && url.pathname === '/mirror/driver') return mirrorDriver(request, env);
       return json({ ok: false, message: 'No encontrado' }, 404);
@@ -96,6 +100,75 @@ async function addFailure(request, env) {
   const body = await request.json().catch(() => ({}));
   await recordFailure(env, body.area, body.operation, body.message, body.detail);
   return json({ ok: true });
+}
+
+async function relay(request, env) {
+  const body = await request.json().catch(() => null);
+  const query = buildRestQuery({
+    method: body?.method,
+    table: body?.table,
+    search: body?.search || '',
+    body: body?.body,
+    prefer: body?.prefer || '',
+    accept: body?.accept || '',
+  });
+  if (!query || query.unsupported) {
+    return json({ ok: false, unsupported: true, message: query?.unsupported || 'consulta' });
+  }
+  const statement = env.DB.prepare(query.sql).bind(...(query.params || []));
+  if (/^\s*select/i.test(query.sql) || /returning/i.test(query.sql)) {
+    const { results } = await statement.all();
+    const rows = results || [];
+    let total = null;
+    if (query.countSql) {
+      const count = await env.DB.prepare(query.countSql).bind(...(query.params || [])).first();
+      total = Number(count?.total || 0);
+    }
+    if (query.wantsObject && rows.length !== 1) {
+      return json({
+        ok: false,
+        status: 406,
+        code: 'PGRST116',
+        message: 'Se pidió una sola fila y la consulta devolvió otra cantidad',
+      }, 406);
+    }
+    return json({
+      ok: true,
+      data: query.wantsObject ? rows[0] : rows,
+      total,
+    });
+  }
+  await statement.run();
+  return json({ ok: true, data: null });
+}
+
+function quoteIdent(value) {
+  return `"${String(value).replace(/"/g, '""')}"`;
+}
+
+async function importRows(request, env) {
+  const body = await request.json().catch(() => null);
+  const table = String(body?.table || '');
+  const rows = Array.isArray(body?.rows) ? body.rows : [];
+  const primaryKey = Array.isArray(body?.primaryKey) ? body.primaryKey : [];
+  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(table) || !rows.length) {
+    return json({ ok: false, message: 'Import incompleto' }, 400);
+  }
+  const keys = Object.keys(rows[0]).filter((key) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key));
+  const conflict = primaryKey.filter((key) => keys.includes(key));
+  const updates = keys.filter((key) => !conflict.includes(key)).map((key) => `${quoteIdent(key)} = excluded.${quoteIdent(key)}`);
+  const sql = conflict.length
+    ? `INSERT INTO ${quoteIdent(table)} (${keys.map(quoteIdent).join(', ')}) VALUES (${keys.map(() => '?').join(', ')}) ON CONFLICT(${conflict.map(quoteIdent).join(', ')}) DO ${updates.length ? `UPDATE SET ${updates.join(', ')}` : 'NOTHING'}`
+    : `INSERT INTO ${quoteIdent(table)} (${keys.map(quoteIdent).join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`;
+  const statements = rows.map((row) => env.DB.prepare(sql).bind(...keys.map((key) => {
+    const value = row[key];
+    if (value === undefined) return null;
+    if (typeof value === 'boolean') return value ? 1 : 0;
+    if (value && typeof value === 'object') return JSON.stringify(value);
+    return value;
+  })));
+  await env.DB.batch(statements);
+  return json({ ok: true, inserted: rows.length });
 }
 
 async function mirrorTrip(request, env) {

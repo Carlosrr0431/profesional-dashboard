@@ -4,19 +4,19 @@ import { useCallback, useEffect, useState } from 'react';
 
 const SURFACES = [
   {
-    name: 'Chats de WhatsApp',
-    now: 'D1 en profesional-chats',
-    fallback: 'Si falla el guardado, el mensaje de WhatsApp sigue. El error queda en este registro.',
+    name: 'Tablas históricas y de caché',
+    now: 'Se leen y escriben primero en D1',
+    fallback: 'Si D1 no puede resolver la consulta, responde Supabase y el fallo queda abajo.',
   },
   {
-    name: 'Viajes, choferes, GPS y login',
-    now: 'Supabase, con copia lista en D1',
-    fallback: 'Sigue siendo la fuente que ven las apps. No se corta el viaje si Cloudflare falla.',
+    name: 'Viajes, choferes, GPS y recorrido',
+    now: 'Se leen de Supabase, porque el celular todavía escribe ahí',
+    fallback: 'Si Supabase no responde, se lee la copia de D1. Cada escritura del panel se copia a D1.',
   },
   {
-    name: 'Tiempo real del mapa',
-    now: 'Supabase Realtime',
-    fallback: 'D1 no reemplaza el canal en vivo. Se mantiene hasta sacar el respaldo.',
+    name: 'Login, tiempo real y archivos',
+    now: 'Siguen en Supabase',
+    fallback: 'D1 no reemplaza el canal en vivo ni el inicio de sesión.',
   },
   {
     name: 'Cron de despacho, agente y SMS',
@@ -67,7 +67,7 @@ export default function CloudflareHealthPanel() {
         <div>
           <h1 className="text-[16px] font-bold text-slate-900">Cloudflare</h1>
           <p className="text-[12px] text-slate-500">
-            Supabase sigue activo. Acá se ve qué parte de Cloudflare falló para poder sacarlo después.
+            Las tablas históricas se leen en Cloudflare. Viajes, GPS y login siguen en Supabase mientras el celular escribe ahí. Si algo falla, queda en esta lista.
           </p>
         </div>
         <button
