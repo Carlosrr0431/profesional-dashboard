@@ -129,7 +129,7 @@ export function useLiveTrips(
     if (refetchTimerRef.current) clearTimeout(refetchTimerRef.current);
     refetchTimerRef.current = setTimeout(() => {
       fetchAll();
-    }, 250);
+    }, 8000);
   }, [fetchAll]);
 
   useEffect(() => {
@@ -149,7 +149,6 @@ export function useLiveTrips(
     const channel = supabase
       .channel(`live-trips-monitor-${Date.now()}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, applyPayload)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'drivers' }, scheduleRefetch)
       .subscribe();
 
     channelRef.current = channel;

@@ -5,8 +5,8 @@ function patchDriverInList(list, driverId, patch) {
   return list.map((driver) => (driver.id === driverId ? { ...driver, ...patch } : driver));
 }
 
-const POLL_INTERVAL_MS = 8000;
-const REALTIME_REFETCH_DEBOUNCE_MS = 250;
+const POLL_INTERVAL_MS = 20000;
+const REALTIME_REFETCH_DEBOUNCE_MS = 4000;
 
 export function useDriverManagement() {
   const [drivers, setDrivers] = useState([]);
@@ -60,36 +60,6 @@ export function useDriverManagement() {
 
     channelRef.current = supabase
       .channel('driver_mgmt_realtime')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'drivers' }, (payload) => {
-        const eventType = payload.eventType;
-        if (eventType === 'DELETE') {
-          const removedId = payload.old?.id;
-          if (removedId) {
-            setDrivers((prev) => prev.filter((d) => d.id !== removedId));
-          }
-          scheduleFetchDrivers();
-          return;
-        }
-
-        const row = payload.new;
-        if (!row?.id) {
-          scheduleFetchDrivers();
-          return;
-        }
-
-        if (eventType === 'INSERT') {
-          setDrivers((prev) => {
-            if (prev.some((d) => d.id === row.id)) return prev;
-            return [row, ...prev];
-          });
-          scheduleFetchDrivers();
-          return;
-        }
-
-        // UPDATE inmediato + refetch para campos derivados
-        setDrivers((prev) => patchDriverInList(prev, row.id, row));
-        scheduleFetchDrivers();
-      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'trips' }, () => scheduleFetchDrivers())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'commission_payments' }, () => scheduleFetchDrivers())
       .subscribe();

@@ -1,5 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
-import { supabase } from '../lib/supabase';
+import { useState, useMemo } from 'react';
 import { timeAgo, formatSpeed, getTripStatus } from '../lib/utils';
 import { matchesDriverSearch } from '../lib/driverRoles';
 import { isDriverLiveOnDashboard, resolveDriverIsOnline } from '../lib/driverPresence';
@@ -18,96 +17,23 @@ export default function Sidebar({
 }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
-  const [availability, setAvailability] = useState({});
-  const channelRef = useRef(null);
-
-  useEffect(() => {
-    async function fetchAvailability() {
-      const { data, error } = await supabase
-        .from('drivers')
-        .select('id, is_available, updated_at');
-
-      if (error) {
-        console.error('[Sidebar] error al cargar disponibilidad:', error.message);
-        return;
-      }
-
-      const map = {};
-      (data || []).forEach((row) => {
-        map[row.id] = {
-          isAvailable: Boolean(row.is_available),
-          updatedAt: row.updated_at,
-        };
-      });
-      setAvailability(map);
-    }
-
-    fetchAvailability();
-
-    channelRef.current = supabase
-      .channel('sidebar_drivers_availability')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'drivers' },
-        (payload) => {
-          if (payload.eventType === 'DELETE') {
-            const removedId = payload.old?.id;
-            if (!removedId) return;
-            setAvailability((prev) => {
-              if (!(removedId in prev)) return prev;
-              const next = { ...prev };
-              delete next[removedId];
-              return next;
-            });
-            return;
-          }
-
-          const row = payload.new;
-          if (!row?.id) return;
-          setAvailability((prev) => ({
-            ...prev,
-            [row.id]: {
-              isAvailable: Boolean(row.is_available),
-              updatedAt: row.updated_at || prev[row.id]?.updatedAt,
-            },
-          }));
-        }
-      )
-      .subscribe();
-
-    return () => {
-      if (channelRef.current) {
-        supabase.removeChannel(channelRef.current);
-        channelRef.current = null;
-      }
-    };
-  }, []);
 
   const driversLive = useMemo(
     () =>
       drivers.map((driver) => {
-        const live = availability[driver.id];
-        const flaggedAvailable = live ? live.isAvailable : Boolean(driver.isAvailable);
-        // No pisar el timestamp de GPS con drivers.updated_at (puede quedar viejo días).
-        const gpsTs = driver.updatedAt ? new Date(driver.updatedAt).getTime() : 0;
-        const availTs = live?.updatedAt ? new Date(live.updatedAt).getTime() : 0;
-        const updatedAt = gpsTs >= availTs
-          ? (driver.updatedAt || live?.updatedAt)
-          : (live?.updatedAt || driver.updatedAt);
         const isOnline = resolveDriverIsOnline({
-          isAvailable: flaggedAvailable,
+          isAvailable: Boolean(driver.isAvailable),
           lat: driver.lat,
           lng: driver.lng,
-          updatedAt,
+          updatedAt: driver.updatedAt,
           gpsSimulationActive: driver.gpsSimulationActive,
         });
         return {
           ...driver,
           isOnline,
-          updatedAt,
         };
       }),
-    [drivers, availability]
+    [drivers]
   );
 
   const liveDrivers = driversLive.filter((d) => isDriverLiveOnDashboard(d));
