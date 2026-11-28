@@ -8,4 +8,5 @@ coverage
 .env*.local
 .dev.vars
 cloudflare/platform-worker/.dev.vars
+cloudflare/platform-worker/.wrangler/
 data/whatsapp-knowledge/
