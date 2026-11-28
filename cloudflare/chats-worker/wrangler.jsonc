@@ -1,12 +1,13 @@
 {
   "name": "profesional-chats",
+  "account_id": "ed192814dc05d7a9c822e8578822a042",
   "main": "worker.js",
   "compatibility_date": "2026-11-28",
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "profesional-database",
-      "database_id": "5b42bd0b-e373-4f66-8ecf-eead72091618"
+      "database_id": "5380a190-0f6b-4f7b-93f5-ffb2164e97f2"
     }
   ]
 }

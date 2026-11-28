@@ -23,9 +23,19 @@ export function parseSupabaseRest(value) {
   return { rpc: null, table, search: url.search };
 }
 
-export function restPlan(_table, method) {
+// El código y la sesión se leen al instante. La copia local no alcanza a tenerlos.
+const SUPABASE_AUTH_TABLES = new Set([
+  'passenger_auth_sessions',
+  'passenger_otp_codes',
+]);
+
+export function restPlan(table, method) {
   const verb = String(method || 'GET').toUpperCase();
-  return verb === 'GET' || verb === 'HEAD' ? 'cloudflare-first' : 'cloudflare-then-supabase';
+  const read = verb === 'GET' || verb === 'HEAD';
+  if (SUPABASE_AUTH_TABLES.has(table)) {
+    return read ? 'supabase-first' : 'supabase-then-cloudflare';
+  }
+  return read ? 'cloudflare-first' : 'cloudflare-then-supabase';
 }
 
 export function isPointLookup(search) {

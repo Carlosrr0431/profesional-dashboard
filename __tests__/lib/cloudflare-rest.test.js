@@ -21,6 +21,8 @@ describe('plan de lectura y escritura', () => {
     expect(restPlan('trips', 'PATCH')).toBe('cloudflare-then-supabase');
     expect(restPlan('google_place_details_cache', 'POST')).toBe('cloudflare-then-supabase');
     expect(restPlan('driver_locations', 'POST')).toBe('cloudflare-then-supabase');
+    expect(restPlan('passenger_auth_sessions', 'GET')).toBe('supabase-first');
+    expect(restPlan('passenger_otp_codes', 'POST')).toBe('supabase-then-cloudflare');
   });
 
   it('una búsqueda por id vacío puede completarse desde Supabase', () => {
@@ -33,7 +35,7 @@ describe('plan de lectura y escritura', () => {
     expect(parseSupabaseRest('https://xzabzbrolmkezljsyycr.supabase.co/rest/v1/settings?select=*').table).toBe('settings');
     expect(parseSupabaseRest('https://xzabzbrolmkezljsyycr.supabase.co/auth/v1/user')).toBeNull();
     expect(parseSupabaseRest('https://xzabzbrolmkezljsyycr.supabase.co/rest/v1/rpc/dispatch').rpc).toBe('dispatch');
-    expect(parseSupabaseRest('https://profesional-api.carlos-facundo-rr5569.workers.dev/health')).toBeNull();
+    expect(parseSupabaseRest('https://profesional-api.profesional-app.workers.dev/health')).toBeNull();
   });
 
   it('vuelve a convertir booleanos y JSON que D1 guarda como texto', () => {
