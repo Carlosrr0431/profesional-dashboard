@@ -1,4 +1,5 @@
 const { parseGoogleMapsPoint, queryOverlapScore, savedAddressMatches, savedDoorMatches } = require('../../shared/savedAddressMatch');
+const { findPinnedAddress } = require('../../shared/pinned-addresses');
 const { autocompleteAddressSalta } = require('../../shared/geo/nominatim');
 
 describe('punto de Google Maps y dirección guardada', () => {
@@ -32,6 +33,8 @@ describe('punto de Google Maps y dirección guardada', () => {
     expect(savedAddressMatches(title, 'santa ana')).toBe(true);
     expect(savedAddressMatches('Barrio Río Ancho, Casa 2, Gomería', 'barrio rio ancho casa 2 gomeria')).toBe(true);
     expect(savedAddressMatches('Barrio Río Ancho, Casa 2, Gomería', 'barrio san jose')).toBe(false);
+    expect(savedAddressMatches('Barrio Río Ancho, Casa 2, Gomería', 'Calle La Rioja 874')).toBe(false);
+    expect(savedAddressMatches('Barrio Río Ancho, Casa 2, Gomería', 'rioja 864')).toBe(false);
     expect(savedAddressMatches('Centro Vecinal Barrio San José', 'barrio san jose')).toBe(true);
     expect(savedAddressMatches(title, 'mitre')).toBe(false);
     expect(savedAddressMatches(
@@ -52,6 +55,12 @@ describe('punto de Google Maps y dirección guardada', () => {
     expect(savedDoorMatches('Santa Ana 1, Pasaje 20, Casa 1421', 'santa 1 pasaje 20')).toBe(true);
     expect(queryOverlapScore('santa 1 pasaje 20', title))
       .toBeGreaterThan(queryOverlapScore('santa 1 pasaje 20', 'santa victoria & pasaje anta'));
+  });
+
+  it('rioja 874 no cae en barrio rio ancho', () => {
+    expect(findPinnedAddress('Calle La Rioja 874')).toBeNull();
+    expect(findPinnedAddress('rioja 874')).toBeNull();
+    expect(findPinnedAddress('barrio rio ancho casa 2 gomeria')?.id).toBe('barrio-rio-ancho-casa-2-gomeria');
   });
 
   it('santa 1 pasaje 20 autocompleta la casa sin esperar al mapa', async () => {

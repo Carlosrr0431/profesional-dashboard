@@ -44,7 +44,13 @@ function savedAddressMatches(title, query) {
   return words.every((token) => {
     if (titleTokens.has(token)) return true;
     if (token.length < 4) return false;
-    return [...titleTokens].some((word) => word.startsWith(token) || token.startsWith(word));
+    return [...titleTokens].some((word) => {
+      if (word.length < 4) return false;
+      const shorter = Math.min(token.length, word.length);
+      const longer = Math.max(token.length, word.length);
+      if (longer - shorter > 1) return false;
+      return word.startsWith(token) || token.startsWith(word);
+    });
   });
 }
 
