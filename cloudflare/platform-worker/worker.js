@@ -1,4 +1,5 @@
 import { buildRestQuery } from './postgrest.js';
+import { readCfOnlyQueues, runCfOnlyDispatch } from './cfOnlyDispatch.js';
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -63,6 +64,9 @@ export default {
       if (request.method === 'GET' && url.pathname === '/jobs') return listJobs(env);
       if (request.method === 'POST' && url.pathname === '/failures') return addFailure(request, env);
       if (request.method === 'POST' && url.pathname === '/relay') return relay(request, env);
+      if (request.method === 'POST' && (url.pathname === '/cf/dispatch' || url.pathname === '/cf/queues')) {
+        return cloudflareOnlyJob(url.pathname, env);
+      }
       if (request.method === 'POST' && url.pathname === '/import') return importRows(request, env);
       if (request.method === 'POST' && url.pathname === '/mirror/trip') return mirrorTrip(request, env);
       if (request.method === 'POST' && url.pathname === '/mirror/driver') return mirrorDriver(request, env);
@@ -271,7 +275,17 @@ async function runHeartbeat(env) {
     }
   }
   try {
-    await runAppCrons(env);
+    if (env.CRON_TARGET === 'cloudflare') {
+      if (env.CRON_ENABLED === '1') {
+        const locked = await tryCronLock(env);
+        if (locked) {
+          const cycle = await runCfOnlyDispatch(env);
+          await recordJob(env, 'cf-dispatch', true, `D1 asignó ${cycle.assigned} y dejó ${cycle.noDriver} sin chofer. Sin aviso.`);
+        }
+      }
+    } else {
+      await runAppCrons(env);
+    }
   } catch (error) {
     try {
       await recordFailure(env, 'cron', 'app', error.message || 'No se pudo disparar', null);
@@ -299,6 +313,34 @@ async function addFailure(request, env) {
   const body = await request.json().catch(() => ({}));
   await recordFailure(env, body.area, body.operation, body.message, body.detail);
   return json({ ok: true });
+}
+
+async function cloudflareOnlyJob(pathname, env) {
+  if (env.CRON_TARGET !== 'cloudflare') {
+    return json({
+      ok: false,
+      skipped: true,
+      supabase: false,
+      message: 'Este worker sigue con el cron de producción. No se tocó la base.',
+    }, 409);
+  }
+  try {
+    if (pathname === '/cf/queues') return json(await readCfOnlyQueues(env));
+    const cycle = await runCfOnlyDispatch(env);
+    try {
+      await recordJob(env, 'cf-dispatch', true, `D1 asignó ${cycle.assigned} y dejó ${cycle.noDriver} sin chofer. Sin aviso.`);
+    } catch {
+      // La tabla de corridas puede no existir en la base local.
+    }
+    return json(cycle);
+  } catch (error) {
+    return json({
+      ok: false,
+      supabase: false,
+      notified: false,
+      message: String(error?.message || 'D1 no pudo correr el despacho').slice(0, 300),
+    }, 500);
+  }
 }
 
 async function relay(request, env) {
