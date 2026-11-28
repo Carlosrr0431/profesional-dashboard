@@ -14,9 +14,14 @@ const SURFACES = [
     fallback: 'Si falta una fila puntual, se lee de Supabase y se guarda en D1.',
   },
   {
-    name: 'Login, tiempo real y archivos',
+    name: 'Archivos y avisos',
+    now: 'Los archivos nuevos y los avisos de WhatsApp y pagos entran por Cloudflare',
+    fallback: 'Si Cloudflare no guarda el archivo o no puede reenviar el aviso, sigue el sitio y Supabase.',
+  },
+  {
+    name: 'Login y canal del mapa',
     now: 'Siguen en Supabase',
-    fallback: 'D1 no reemplaza el inicio de sesión ni el canal en vivo.',
+    fallback: 'La traba del despacho también. Moverlas ahora cortaría el ingreso o asignaría dos veces.',
   },
   {
     name: 'Cron de despacho, agente y SMS',

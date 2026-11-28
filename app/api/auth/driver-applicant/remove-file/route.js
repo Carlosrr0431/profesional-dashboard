@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { deleteCloudflareFile } from '../../../../../src/lib/cloudflareFiles';
 import {
   APPLICANT_BUCKET,
   isDriverApplicantClient,
@@ -41,7 +42,11 @@ export async function POST(req) {
       return NextResponse.json({ ok: false, message: 'No encontramos ese archivo.' }, { status: 404 });
     }
 
-    await auth.supabase.storage.from(APPLICANT_BUCKET).remove([row.storage_path]);
+    if (String(row.storage_path || '').startsWith('cf:')) {
+      await deleteCloudflareFile(String(row.storage_path).slice(3));
+    } else {
+      await auth.supabase.storage.from(APPLICANT_BUCKET).remove([row.storage_path]);
+    }
     const { error } = await auth.supabase
       .from('driver_applicant_documents')
       .delete()

@@ -58,6 +58,10 @@ export async function GET(request) {
   }
 
   const signed = await Promise.all(documents.map(async (row) => {
+    if (String(row.storage_path || '').startsWith('cf:')) {
+      const key = encodeURIComponent(String(row.storage_path).slice(3));
+      return { ...row, url: `/api/files/read?key=${key}` };
+    }
     const { data } = await supabase.storage
       .from(APPLICANT_BUCKET)
       .createSignedUrl(row.storage_path, 60 * 60);

@@ -23,13 +23,16 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 function resolveWebhookUrl(phone, agentCode) {
-  const base = (
-    process.env.TRACKING_BASE_URL
-    || process.env.NEXT_PUBLIC_APP_URL
-    || 'https://www.profesionalviajes.com.ar'
-  ).replace(/\/$/, '');
+  const cloudflareBase = String(process.env.CLOUDFLARE_PLATFORM_URL || '').replace(/\/$/, '');
+  const base = cloudflareBase
+    ? `${cloudflareBase}/hooks/whatsapp`
+    : (
+      process.env.TRACKING_BASE_URL
+      || process.env.NEXT_PUBLIC_APP_URL
+      || 'https://www.profesionalviajes.com.ar'
+    ).replace(/\/$/, '') + '/api/Agente_IA';
   const slug = String(phone || agentCode || '').replace(/\D/g, '') || encodeURIComponent(agentCode);
-  return `${base}/api/Agente_IA/${slug}`;
+  return `${base}/${slug}`;
 }
 
 function normalizeStatus(raw) {

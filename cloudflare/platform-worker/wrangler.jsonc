@@ -20,5 +20,11 @@
   },
   "migrations": [
     { "tag": "v1-live-sync", "new_sqlite_classes": ["LiveSync"] }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "profesional-files"
+    }
   ]
 }

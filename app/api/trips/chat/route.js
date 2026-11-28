@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { storeFileWithFallback } from '../../../../src/lib/cloudflareFiles';
 import { createClient } from '@supabase/supabase-js';
 import { validatePassengerSession } from '../../../../src/lib/passengerOtp';
 import {
@@ -260,16 +261,15 @@ export async function POST(req) {
 
       const fileName = `passenger/${tripId}/${Date.now()}.m4a`;
       const contentTypeAudio = audioContentType || 'audio/mp4';
-
-      const { error: uploadError } = await access.supabase.storage
-        .from('trip-chat-audio')
-        .upload(fileName, bytes, { contentType: contentTypeAudio, upsert: false });
-
-      if (uploadError) throw uploadError;
-
-      const { data: urlData } = access.supabase.storage
-        .from('trip-chat-audio')
-        .getPublicUrl(fileName);
+      const stored = await storeFileWithFallback({
+        key: `public/trip-chat/${fileName}`,
+        bytes,
+        contentType: contentTypeAudio,
+        supabase: access.supabase,
+        bucket: 'trip-chat-audio',
+        path: fileName,
+        area: 'chat',
+      });
 
       const { data: message, error } = await access.supabase
         .from('trip_chat_messages')
@@ -277,7 +277,7 @@ export async function POST(req) {
           trip_id: tripId,
           sender_role: 'passenger',
           message_type: 'audio',
-          audio_url: urlData.publicUrl,
+          audio_url: stored.url,
           audio_duration_seconds: duration,
           client_id: clientId,
         })

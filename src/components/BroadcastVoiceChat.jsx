@@ -1,9 +1,8 @@
 import { useState, useRef } from 'react';
-import { supabase } from '../lib/supabase';
 import { formatError } from '../lib/errorFormat';
 import { encodeToWav } from '../lib/audioEncoder';
 import { useToast } from '../context/ToastContext';
-import { insertVoiceMessagesViaApi } from '../lib/voiceMessagesApi';
+import { insertVoiceMessagesViaApi, uploadVoiceFile } from '../lib/voiceMessagesApi';
 
 export default function BroadcastVoiceChat({ drivers, onClose }) {
   const toast = useToast();
@@ -78,19 +77,13 @@ export default function BroadcastVoiceChat({ drivers, onClose }) {
       const wavBlob = await encodeToWav(rawBlob);
       const timestamp = Date.now();
       const fileName = `broadcast/base-${timestamp}.wav`;
-
-      const { error: uploadError } = await supabase.storage
-        .from('voice-messages')
-        .upload(fileName, wavBlob, { contentType: 'audio/wav', upsert: true });
-      if (uploadError) throw uploadError;
-
-      const { data: urlData } = supabase.storage.from('voice-messages').getPublicUrl(fileName);
+      const audioUrl = await uploadVoiceFile(fileName, wavBlob);
 
       // Insert a voice message for each selected driver (vía API: bypass RLS)
       const rows = drivers.map((d) => ({
         driver_id: d.id,
         sender_type: 'base',
-        audio_url: urlData.publicUrl,
+        audio_url: audioUrl,
         duration_seconds: recordingTime,
       }));
 

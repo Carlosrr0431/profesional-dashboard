@@ -49,8 +49,16 @@ export default {
         return json({ ok: false, message: error.message || 'D1 no responde' }, 500);
       }
     }
+    if (url.pathname.startsWith('/hooks/')) return forwardHook(request, env);
+    const fileKey = fileKeyFromPath(url.pathname);
+    if (fileKey && request.method === 'GET' && fileKey.startsWith('public/')) {
+      return readFile(env, fileKey);
+    }
     if (!authorized(request, env)) return json({ ok: false, message: 'No autorizado' }, 401);
     try {
+      if (fileKey && request.method === 'GET') return readFile(env, fileKey);
+      if (fileKey && request.method === 'PUT') return writeFile(request, env, fileKey);
+      if (fileKey && request.method === 'DELETE') return removeFile(env, fileKey);
       if (request.method === 'GET' && url.pathname === '/failures') return listFailures(env);
       if (request.method === 'GET' && url.pathname === '/jobs') return listJobs(env);
       if (request.method === 'POST' && url.pathname === '/failures') return addFailure(request, env);
@@ -85,6 +93,65 @@ const APP_CRONS = [
   ['/api/Agente_IA', 'agente'],
   ['/api/sms-queue-worker', 'sms'],
 ];
+
+async function forwardHook(request, env) {
+  const base = String(env.APP_BASE_URL || '').replace(/\/$/, '');
+  const incoming = new URL(request.url);
+  let target = '';
+  if (incoming.pathname === '/hooks/paypertic') target = `${base}/api/paypertic/webhook`;
+  else if (incoming.pathname === '/hooks/whatsapp') target = `${base}/api/Agente_IA`;
+  else if (incoming.pathname.startsWith('/hooks/whatsapp/')) {
+    const slug = decodeURIComponent(incoming.pathname.slice('/hooks/whatsapp/'.length));
+    if (!/^\d{8,15}$/.test(slug)) return json({ ok: false, message: 'Línea inválida' }, 400);
+    target = `${base}/api/Agente_IA/${slug}`;
+  }
+  if (!base || !target) return json({ ok: false, message: 'Aviso no reconocido' }, 404);
+  const headers = new Headers();
+  const contentType = request.headers.get('content-type');
+  if (contentType) headers.set('content-type', contentType);
+  for (const name of ['authorization', 'x-webhook-secret', 'x-hub-signature-256']) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  const response = await fetch(`${target}${incoming.search}`, {
+    method: request.method,
+    headers,
+    body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
+  });
+  const type = response.headers.get('content-type') || 'application/json; charset=utf-8';
+  return new Response(response.body, { status: response.status, headers: { 'content-type': type } });
+}
+
+function fileKeyFromPath(pathname) {
+  if (!pathname.startsWith('/files/')) return null;
+  const key = decodeURIComponent(pathname.slice('/files/'.length));
+  if (!key || key.includes('..') || !/^(public|private)\/[a-zA-Z0-9._/-]+$/.test(key)) return null;
+  return key;
+}
+
+async function readFile(env, key) {
+  if (!env.FILES) return json({ ok: false, message: 'Archivos no disponibles' }, 503);
+  const object = await env.FILES.get(key);
+  if (!object) return json({ ok: false, message: 'No encontrado' }, 404);
+  const type = object.httpMetadata?.contentType || 'application/octet-stream';
+  return new Response(object.body, {
+    headers: { 'content-type': type, 'cache-control': 'private, max-age=3600' },
+  });
+}
+
+async function writeFile(request, env, key) {
+  if (!env.FILES) return json({ ok: false, message: 'Archivos no disponibles' }, 503);
+  await env.FILES.put(key, request.body, {
+    httpMetadata: { contentType: request.headers.get('content-type') || 'application/octet-stream' },
+  });
+  return json({ ok: true, key, url: `${new URL(request.url).origin}/files/${key}` });
+}
+
+async function removeFile(env, key) {
+  if (!env.FILES) return json({ ok: false, message: 'Archivos no disponibles' }, 503);
+  await env.FILES.delete(key);
+  return json({ ok: true });
+}
 
 async function ensureSync(env) {
   if (!env.LIVE_SYNC) return;

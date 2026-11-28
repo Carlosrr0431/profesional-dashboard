@@ -319,7 +319,10 @@ export async function POST(request) {
   // Sin return_url ni back_url: Pagotic maneja la navegaci?n dentro de checkout.paypertic.com.
   // El WebView nunca debe salir a nuestro dominio (evita pantalla blanca).
   // La confirmaci?n del pago llega por webhook + consulta de estado en la app.
-  const notificationUrl = `${DASHBOARD_URL}/api/paypertic/webhook`;
+  const cloudflareBase = String(process.env.CLOUDFLARE_PLATFORM_URL || '').replace(/\/$/, '');
+  const notificationUrl = cloudflareBase
+    ? `${cloudflareBase}/hooks/paypertic`
+    : `${DASHBOARD_URL}/api/paypertic/webhook`;
   console.log('[paypertic] notification_url:', notificationUrl);
 
   const paymentPayload = {

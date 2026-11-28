@@ -20,6 +20,30 @@ function throwApiError(payload, fallback) {
  * Inserta filas en voice_messages vía API admin (evita RLS del cliente).
  * @param {Array<{ driver_id: string, sender_type?: string, audio_url: string, duration_seconds?: number }>} messages
  */
+export async function uploadVoiceFile(fileName, blob) {
+  const form = new FormData();
+  form.append('file', blob, 'audio.wav');
+  form.append('path', fileName);
+  try {
+    const response = await fetch('/api/voice-upload', {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: form,
+    });
+    const payload = await response.json().catch(() => null);
+    if (response.ok && payload?.url) return payload.url;
+  } catch {
+    // Sigue el depósito de Supabase.
+  }
+
+  const { error } = await supabase.storage
+    .from('voice-messages')
+    .upload(fileName, blob, { contentType: 'audio/wav', upsert: true });
+  if (error) throw error;
+  const { data } = supabase.storage.from('voice-messages').getPublicUrl(fileName);
+  return data.publicUrl;
+}
+
 export async function insertVoiceMessagesViaApi(messages) {
   const response = await fetch('/api/voice-messages', {
     method: 'POST',

@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { formatError } from '../lib/errorFormat';
 import { encodeToWav } from '../lib/audioEncoder';
 import { useToast } from '../context/ToastContext';
-import { fetchVoiceMessagesViaApi, insertVoiceMessagesViaApi } from '../lib/voiceMessagesApi';
+import { fetchVoiceMessagesViaApi, insertVoiceMessagesViaApi, uploadVoiceFile } from '../lib/voiceMessagesApi';
 import { mergeVoiceMessage, mergeVoiceMessages } from '../lib/voiceMessages';
 
 const VOICE_POLL_MS = 4000;
@@ -177,17 +177,12 @@ export default function VoiceChat({ driver, onClose, onHeard }) {
     try {
       const wavBlob = await encodeToWav(rawBlob);
       const fileName = `${driverId}/base-${Date.now()}.wav`;
-      const { error: uploadError } = await supabase.storage
-        .from('voice-messages')
-        .upload(fileName, wavBlob, { contentType: 'audio/wav', upsert: true });
-      if (uploadError) throw uploadError;
-
-      const { data: urlData } = supabase.storage.from('voice-messages').getPublicUrl(fileName);
+      const audioUrl = await uploadVoiceFile(fileName, wavBlob);
 
       await insertVoiceMessagesViaApi([{
         driver_id: driverId,
         sender_type: 'base',
-        audio_url: urlData.publicUrl,
+        audio_url: audioUrl,
         duration_seconds: recordingTime,
       }]);
       toast.success(`Mensaje de voz enviado a ${driver?.fullName || 'chofer'}`);

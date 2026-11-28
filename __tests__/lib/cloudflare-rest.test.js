@@ -1,4 +1,15 @@
 const { isPointLookup, parseSupabaseRest, restPlan, reviveRestData } = require('../../src/lib/cloudflareRest');
+const { safeFileKey } = require('../../src/lib/cloudflareFiles');
+
+describe('archivos en Cloudflare', () => {
+  it('acepta una ruta pública y rechaza una que sale de la carpeta', () => {
+    expect(safeFileKey('public/voice/chofer/nota.wav')).toBe('public/voice/chofer/nota.wav');
+    expect(safeFileKey('private/applicants/a/dni/foto.jpg')).toBe('private/applicants/a/dni/foto.jpg');
+    expect(safeFileKey('../secret')).toBeNull();
+    expect(safeFileKey('voice/nota.wav')).toBeNull();
+  });
+});
+
 
 describe('plan de lectura y escritura', () => {
   it('una tabla histórica se lee primero en Cloudflare', () => {

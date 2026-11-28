@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
+import { storeFileWithFallback } from '../../../../../src/lib/cloudflareFiles';
 import {
   APPLICANT_BUCKET,
   applicantStorageName,
@@ -44,17 +45,22 @@ export async function POST(req) {
     const fileName = applicantStorageName(file.name);
     const storagePath = `${auth.applicant.id}/${docKey}/${randomUUID()}-${fileName}`;
     const bytes = Buffer.from(await file.arrayBuffer());
-    const { error: uploadError } = await auth.supabase.storage
-      .from(APPLICANT_BUCKET)
-      .upload(storagePath, bytes, { contentType: inspected.mime, upsert: false });
-    if (uploadError) throw uploadError;
+    const stored = await storeFileWithFallback({
+      key: `private/applicants/${storagePath}`,
+      bytes,
+      contentType: inspected.mime,
+      supabase: auth.supabase,
+      bucket: APPLICANT_BUCKET,
+      path: storagePath,
+      area: 'postulantes',
+    });
 
     const { data, error } = await auth.supabase
       .from('driver_applicant_documents')
       .insert({
         applicant_id: auth.applicant.id,
         doc_key: docKey,
-        storage_path: storagePath,
+        storage_path: stored.storagePath,
         file_name: fileName,
         mime_type: inspected.mime,
       })
