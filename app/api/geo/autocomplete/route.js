@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { autocompleteAddressSalta, instantStreetSuggestions, keepLocatableSuggestions, searchGooglePlacesLastResort } from '../../../../src/lib/geo/index.js';
+import { mixSavedAndPlaces, placeAlreadyAnswers } from '../../../../src/lib/geo/autocompleteMix.js';
 import { loadFrequentPlaces } from '../../../../src/lib/frequentTripCatalog';
 import { mergePlaceSuggestions, searchFrequentPlaces } from '../../../../src/lib/frequentPickups';
 import { searchCachedPlaces } from '../../../../src/lib/googlePlacesBudgetStore';
@@ -165,7 +166,7 @@ export async function GET(request) {
       .catch(() => ({ ok: false, items: [] }));
     const [frequent, cachedPlaces, geo, saved] = await Promise.all([
       within(frequentPromise, 160, { ok: false, items: [] }),
-      within(searchCachedPlaces(query, limit), 160, []),
+      within(searchCachedPlaces(query, limit), 450, []),
       within(
         autocompleteAddressSalta(query, limit, { sessionToken, expand, near }),
         280,
@@ -192,9 +193,11 @@ export async function GET(request) {
     }
     results = dedupeSamePoint(results);
     const wantedNumber = pickPrimaryHouseNumber(query);
-    const cacheAlreadyAnswers = (results || []).some((item) => (
-      canOffer(item) && (!intersection || intersectionHitMatches(item, intersection.street1, intersection.street2))
-    ));
+    const cacheAlreadyAnswers = placeAlreadyAnswers(
+      results,
+      query,
+      (item) => !intersection || intersectionHitMatches(item, intersection.street1, intersection.street2),
+    );
     const googleFast = cacheAlreadyAnswers
       ? []
       : await within(
@@ -208,14 +211,11 @@ export async function GET(request) {
     const numberedFresh = wantedNumber == null ? fresh : withRequestedHouseNumber(fresh, query);
     const incoming = numberedFresh.length ? numberedFresh : (results.length ? [] : fresh);
     if (incoming.length) {
-      const savedFirst = (results || []).filter((item) => {
-        const id = String(item?.placeId || '');
-        return id.startsWith('saved:') || id.startsWith('pinned:');
-      });
-      results = mergePlaceSuggestions(
-        savedFirst,
+      results = mixSavedAndPlaces(
+        results,
         preferSaltaCapitalFirst(incoming, query),
         limit,
+        mergePlaceSuggestions,
       );
     } else if (!fresh.length) {
       results.sort((a, b) => (
