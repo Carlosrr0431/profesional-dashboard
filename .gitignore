@@ -6,4 +6,6 @@ dist
 coverage
 .vercel
 .env*.local
+.dev.vars
+cloudflare/platform-worker/.dev.vars
 data/whatsapp-knowledge/

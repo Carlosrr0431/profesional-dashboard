@@ -10,8 +10,8 @@ const SURFACES = [
   },
   {
     name: 'Viajes, choferes y direcciones',
-    now: 'Van directo a Supabase',
-    fallback: 'Cloudflare no interviene, para que un fallo de la copia no corte el destino ni el mapa.',
+    now: 'En esta rama también van primero a Cloudflare',
+    fallback: 'Si D1 no responde, sigue Supabase. Producción no usa esta rama.',
   },
   {
     name: 'Archivos y avisos',
@@ -72,7 +72,7 @@ export default function CloudflareHealthPanel() {
         <div>
           <h1 className="text-[16px] font-bold text-slate-900">Cloudflare</h1>
           <p className="text-[12px] text-slate-500">
-            Viajes, choferes y direcciones van directo a Supabase. El resto se lee en Cloudflare y, si falla, responde Supabase.
+            Prueba local: toda la base pasa primero por Cloudflare. Si falla, responde Supabase. Esta rama no se publica.
           </p>
         </div>
         <button
