@@ -27,6 +27,7 @@ describe('plan de lectura y escritura', () => {
 
   it('una búsqueda por id vacío puede completarse desde Supabase', () => {
     expect(isPointLookup('?id=eq.abc&select=*')).toBe(true);
+    expect(isPointLookup('?place_id=eq.google:abc')).toBe(true);
     expect(isPointLookup('?status=eq.queued')).toBe(false);
   });
 

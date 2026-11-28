@@ -29,7 +29,7 @@ export function restPlan(_table, method) {
 }
 
 export function isPointLookup(search) {
-  return /(?:^|[?&])(id|trip_id|driver_id)=eq\.[^&]+/.test(String(search || ''));
+  return /(?:^|[?&])(id|trip_id|driver_id|place_id|query_key)=eq\.[^&]+/.test(String(search || ''));
 }
 
 export function headerObject(headers) {

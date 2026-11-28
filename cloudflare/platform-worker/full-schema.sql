@@ -126,6 +126,8 @@ CREATE TABLE "google_place_details_cache" (
   PRIMARY KEY ("id")
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS google_place_details_cache_place_id ON google_place_details_cache (place_id);
+
 DROP TABLE IF EXISTS "driver_ratings";
 
 CREATE TABLE "driver_ratings" (

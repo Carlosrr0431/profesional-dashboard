@@ -192,24 +192,28 @@ async function writeCloudflareThenSupabase(url, options, parsed) {
       prefer: headers.prefer || '',
       accept: headers.accept || '',
     });
-    if (payload?.status === 406 || payload?.code === 'PGRST116' || !response.ok || payload?.unsupported || payload?.ok === false) {
-      throw new Error(payload?.message || 'Cloudflare no pudo escribir');
+    const cloudflareFailed = !response.ok || !payload?.ok || payload.unsupported || payload.status === 406;
+    if (cloudflareFailed) {
+      logOnce(
+        `write:${parsed.table}`,
+        'escritura',
+        parsed.table,
+        payload?.message || 'Cloudflare no pudo escribir',
+      );
     }
-    const mirrored = await directFetch(url, options);
-    if (!mirrored.ok) {
-      logOnce(`mirror:${parsed.table}`, 'supabase-mirror', parsed.table, `Supabase respondió ${mirrored.status}`);
-      return cloudflareResult(parsed.table, options.method, payload);
-    }
-    await copyRows(parsed.table, mirrored.clone()).catch((error) => {
-      logOnce(`copy:${parsed.table}`, 'escritura', parsed.table, error.message || 'No se pudo copiar a Cloudflare');
-    });
-    return mirrored;
   } catch (error) {
     if (error?.code !== 'not_configured') {
       logOnce(`write:${parsed.table}`, 'escritura', parsed.table, error.message || 'Cloudflare no pudo escribir');
     }
-    return directFetch(url, options);
   }
+
+  const mirrored = await directFetch(url, options);
+  if (mirrored.ok) {
+    await copyRows(parsed.table, mirrored.clone()).catch((error) => {
+      logOnce(`copy:${parsed.table}`, 'escritura', parsed.table, error.message || 'No se pudo copiar a Cloudflare');
+    });
+  }
+  return mirrored;
 }
 
 async function writeSupabaseThenCloudflare(url, options, parsed) {

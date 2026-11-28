@@ -335,30 +335,38 @@ async function relay(request, env) {
     return json({ ok: false, unsupported: true, message: query?.unsupported || 'consulta' });
   }
   const statement = env.DB.prepare(query.sql).bind(...(query.params || []));
-  if (/^\s*select/i.test(query.sql) || /returning/i.test(query.sql)) {
-    const { results } = await statement.all();
-    const rows = results || [];
-    let total = null;
-    if (query.countSql) {
-      const count = await env.DB.prepare(query.countSql).bind(...(query.params || [])).first();
-      total = Number(count?.total || 0);
-    }
-    if (query.wantsObject && rows.length !== 1) {
+  try {
+    if (/^\s*select/i.test(query.sql) || /returning/i.test(query.sql)) {
+      const { results } = await statement.all();
+      const rows = results || [];
+      let total = null;
+      if (query.countSql) {
+        const count = await env.DB.prepare(query.countSql).bind(...(query.params || [])).first();
+        total = Number(count?.total || 0);
+      }
+      if (query.wantsObject && rows.length !== 1) {
+        return json({
+          ok: false,
+          status: 406,
+          code: 'PGRST116',
+          message: 'Se pidió una sola fila y la consulta devolvió otra cantidad',
+        }, 406);
+      }
       return json({
-        ok: false,
-        status: 406,
-        code: 'PGRST116',
-        message: 'Se pidió una sola fila y la consulta devolvió otra cantidad',
-      }, 406);
+        ok: true,
+        data: query.wantsObject ? rows[0] : rows,
+        total,
+      });
     }
+    await statement.run();
+    return json({ ok: true, data: null });
+  } catch (error) {
     return json({
-      ok: true,
-      data: query.wantsObject ? rows[0] : rows,
-      total,
+      ok: false,
+      unsupported: true,
+      message: String(error?.message || 'Cloudflare no pudo ejecutar la consulta').slice(0, 300),
     });
   }
-  await statement.run();
-  return json({ ok: true, data: null });
 }
 
 function quoteIdent(value) {

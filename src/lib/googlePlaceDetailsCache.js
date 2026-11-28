@@ -148,8 +148,8 @@ export async function upsertGooglePlaceDetailsCache(details) {
     .from(GOOGLE_PLACE_CACHE_TABLE)
     .upsert(payload, { onConflict: 'place_id' })
     .select('place_id, formatted_address, title, subtitle, lat, lng, types')
-    .single();
+    .maybeSingle();
 
-  if (error) throw error;
+  if (error || !data) return null;
   return mapRowToDetails(data);
 }
