@@ -33,7 +33,10 @@ describe('punto de Google Maps y dirección guardada', () => {
     expect(savedAddressMatches(title, 'santa ana')).toBe(true);
     expect(savedAddressMatches('Barrio Río Ancho, Casa 2, Gomería', 'barrio rio ancho casa 2 gomeria')).toBe(true);
     expect(savedAddressMatches('Barrio Río Ancho, Casa 2, Gomería', 'barrio san jose')).toBe(false);
-    expect(savedAddressMatches('Barrio Río Ancho, Casa 2, Gomería', 'Calle La Rioja 874')).toBe(false);
+    expect(savedAddressMatches('tipal la poma 80', 'tipal la paloma 80')).toBe(false);
+    const { sharesNamedToken } = require('../../shared/savedAddressMatch');
+    expect(sharesNamedToken('tipal la poma 80', 'tipal la paloma 80')).toBe(true);
+    expect(sharesNamedToken('Barrio Río Ancho, Casa 2, Gomería', 'Calle La Rioja 874')).toBe(false);
     expect(savedAddressMatches('Barrio Río Ancho, Casa 2, Gomería', 'rioja 864')).toBe(false);
     expect(savedAddressMatches('Santa Ana 1, Pasaje 20, Casa 1421', 'Calle Santa Fe 100')).toBe(false);
     expect(savedAddressMatches('Señora del Carmen, Mza F50, Lote 210', 'Pasaje El Carmen 10')).toBe(false);
@@ -52,6 +55,7 @@ describe('punto de Google Maps y dirección guardada', () => {
       'santa rita 2 la isla manzana 20 casa 5',
     )).toBe(true);
     expect(savedDoorMatches('Av. Independencia 392', 'avenida independencia 392')).toBe(true);
+    expect(savedDoorMatches('Av. Independencia 392', 'avenida independencia')).toBe(true);
     expect(savedDoorMatches('Av. Independencia 392', 'avenida independencia 220')).toBe(false);
     expect(savedDoorMatches('Av. Independencia 392', 'avenida independencia 550')).toBe(false);
     expect(savedDoorMatches('Santa Ana 1, Pasaje 20, Casa 1421', 'santa 1 pasaje 20')).toBe(true);

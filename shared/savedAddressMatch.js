@@ -31,7 +31,12 @@ function contentTokens(value) {
     .map(normalizeToken);
 }
 
-/** Hay coincidencia si el nombre guardado tiene todas las palabras que distinguen la búsqueda. */
+function sharesNamedToken(title, query) {
+  const titleWords = new Set(contentTokens(title).filter((token) => (
+    !GENERIC_PLACE_WORDS.has(token) && !/^\d+$/.test(token) && token.length >= 4
+  )));
+  return contentTokens(query).some((token) => token.length >= 4 && titleWords.has(token));
+}
 function savedAddressMatches(title, query) {
   const queryNumbers = contentTokens(query).filter((token) => /^\d+$/.test(token)).map(Number);
   const titleNumbers = contentTokens(title).filter((token) => /^\d+$/.test(token)).map(Number);
@@ -142,12 +147,15 @@ function savedDoorMatches(title, query) {
   };
   const titleNumber = nums(title);
   if (titleNumber == null) return true;
-  return nums(query) === titleNumber;
+  const queryNumber = nums(query);
+  if (queryNumber == null) return true;
+  return queryNumber === titleNumber;
 }
 
 module.exports = {
   foldPinnedQuery,
   savedAddressMatches,
+  sharesNamedToken,
   savedDoorMatches,
   queryOverlapScore,
   parseGoogleMapsPoint,

@@ -154,7 +154,7 @@ export async function GET(request) {
       );
       let results = mergePlaceSuggestions(streets, remembered, limit);
       if (saved.length) {
-        results = mergePlaceSuggestions(results, withRequestedHouseNumber(saved, query), limit);
+        results = mergePlaceSuggestions(withRequestedHouseNumber(saved, query), results, limit);
       }
       results = dedupeSamePoint(results).map(omitUnusablePin);
       if (results.length) setCached(cacheKey, results);
@@ -208,7 +208,15 @@ export async function GET(request) {
     const numberedFresh = wantedNumber == null ? fresh : withRequestedHouseNumber(fresh, query);
     const incoming = numberedFresh.length ? numberedFresh : (results.length ? [] : fresh);
     if (incoming.length) {
-      results = preferSaltaCapitalFirst(incoming, query).slice(0, limit);
+      const savedFirst = (results || []).filter((item) => {
+        const id = String(item?.placeId || '');
+        return id.startsWith('saved:') || id.startsWith('pinned:');
+      });
+      results = mergePlaceSuggestions(
+        savedFirst,
+        preferSaltaCapitalFirst(incoming, query),
+        limit,
+      );
     } else if (!fresh.length) {
       results.sort((a, b) => (
         queryOverlapScore(query, `${b?.title || ''} ${b?.subtitle || ''} ${b?.address || ''} ${b?.formattedAddress || ''}`)
