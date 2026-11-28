@@ -3,6 +3,7 @@ import { D1_PRIMARY_KEYS } from './d1ColumnTypes';
 import {
   headerObject,
   objectRequiredResponse,
+  isPointLookup,
   parseSupabaseRest,
   postgrestResponse,
   restPlan,
@@ -152,9 +153,26 @@ async function readSupabaseFirst(url, options, parsed) {
   }
 }
 
+async function emptyPointLookup(response, parsed, options) {
+  const method = String(options.method || 'GET').toUpperCase();
+  if (method !== 'GET' || !isPointLookup(parsed.search)) return false;
+  const body = await response.clone().text();
+  return body === '[]' || body === 'null';
+}
+
 async function readCloudflareFirst(url, options, parsed) {
   try {
-    return await readCloudflare(url, options, parsed);
+    const response = await readCloudflare(url, options, parsed);
+    if (await emptyPointLookup(response, parsed, options)) {
+      const fresh = await directFetch(url, options);
+      if (fresh.ok) {
+        await copyRows(parsed.table, fresh.clone()).catch((error) => {
+          logOnce(`backfill:${parsed.table}`, 'lectura', parsed.table, error.message || 'No se pudo copiar la fila');
+        });
+      }
+      return fresh;
+    }
+    return response;
   } catch (error) {
     if (error?.code !== 'not_configured') {
       logOnce(`read:${parsed.table}`, 'lectura', parsed.table, error.message || 'Cloudflare no pudo leer');

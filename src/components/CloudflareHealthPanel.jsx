@@ -4,24 +4,24 @@ import { useCallback, useEffect, useState } from 'react';
 
 const SURFACES = [
   {
-    name: 'Tablas históricas y de caché',
-    now: 'Se leen y escriben primero en D1',
-    fallback: 'Si D1 no puede resolver la consulta, responde Supabase y el fallo queda abajo.',
+    name: 'Lectura y escritura',
+    now: 'Cloudflare primero, en todas las tablas',
+    fallback: 'Si D1 no responde o no puede traducir la consulta, responde Supabase y el fallo queda abajo.',
   },
   {
-    name: 'Viajes, choferes, GPS y recorrido',
-    now: 'Se leen de Supabase, porque el celular todavía escribe ahí',
-    fallback: 'Si Supabase no responde, se lee la copia de D1. Cada escritura del panel se copia a D1.',
+    name: 'Celular, GPS y viajes activos',
+    now: 'Cloudflare copia lo que el celular escribió, cada 5 segundos',
+    fallback: 'Si falta una fila puntual, se lee de Supabase y se guarda en D1.',
   },
   {
     name: 'Login, tiempo real y archivos',
     now: 'Siguen en Supabase',
-    fallback: 'D1 no reemplaza el canal en vivo ni el inicio de sesión.',
+    fallback: 'D1 no reemplaza el inicio de sesión ni el canal en vivo.',
   },
   {
     name: 'Cron de despacho, agente y SMS',
-    now: 'Vercel, cada minuto',
-    fallback: 'Cloudflare late cada minuto en D1 y no vuelve a disparar el despacho, para no asignar dos veces.',
+    now: 'Cloudflare llama a cada uno, una vez por minuto',
+    fallback: 'El cron de Vercel ya no los dispara. Si el sitio no responde, el fallo queda en esta lista.',
   },
 ];
 
@@ -67,7 +67,7 @@ export default function CloudflareHealthPanel() {
         <div>
           <h1 className="text-[16px] font-bold text-slate-900">Cloudflare</h1>
           <p className="text-[12px] text-slate-500">
-            Las tablas históricas se leen en Cloudflare. Viajes, GPS y login siguen en Supabase mientras el celular escribe ahí. Si algo falla, queda en esta lista.
+            La base se lee y se escribe en Cloudflare. Supabase responde solo si Cloudflare falla. Si algo falla, queda en esta lista.
           </p>
         </div>
         <button

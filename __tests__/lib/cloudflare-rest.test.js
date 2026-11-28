@@ -1,4 +1,4 @@
-const { parseSupabaseRest, restPlan, reviveRestData } = require('../../src/lib/cloudflareRest');
+const { isPointLookup, parseSupabaseRest, restPlan, reviveRestData } = require('../../src/lib/cloudflareRest');
 
 describe('plan de lectura y escritura', () => {
   it('una tabla histórica se lee primero en Cloudflare', () => {
@@ -6,12 +6,17 @@ describe('plan de lectura y escritura', () => {
     expect(restPlan('google_places_search_cache', 'PATCH')).toBe('cloudflare-then-supabase');
   });
 
-  it('viajes y choferes se leen de Supabase mientras el celular escribe ahí', () => {
-    expect(restPlan('trips', 'GET')).toBe('supabase-first');
-    expect(restPlan('drivers', 'HEAD')).toBe('supabase-first');
-    expect(restPlan('trip_tracking', 'GET')).toBe('supabase-first');
-    expect(restPlan('trips', 'PATCH')).toBe('supabase-then-cloudflare');
-    expect(restPlan('driver_locations', 'POST')).toBe('supabase-then-cloudflare');
+  it('viajes y choferes también pasan primero por Cloudflare', () => {
+    expect(restPlan('trips', 'GET')).toBe('cloudflare-first');
+    expect(restPlan('drivers', 'HEAD')).toBe('cloudflare-first');
+    expect(restPlan('trip_tracking', 'GET')).toBe('cloudflare-first');
+    expect(restPlan('trips', 'PATCH')).toBe('cloudflare-then-supabase');
+    expect(restPlan('driver_locations', 'POST')).toBe('cloudflare-then-supabase');
+  });
+
+  it('una búsqueda por id vacío puede completarse desde Supabase', () => {
+    expect(isPointLookup('?id=eq.abc&select=*')).toBe(true);
+    expect(isPointLookup('?status=eq.queued')).toBe(false);
   });
 
   it('reconoce solo REST del proyecto y deja afuera auth y funciones', () => {

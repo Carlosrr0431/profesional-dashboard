@@ -1,24 +1,5 @@
 import { D1_COLUMN_TYPES } from './d1ColumnTypes';
 
-export const LIVE_TABLES = new Set([
-  'trips',
-  'drivers',
-  'driver_locations',
-  'dispatch_queue',
-  'trip_dispatch_queue',
-  'trip_dispatch_offers',
-  'trip_dispatch_attempts',
-  'trip_events',
-  'notifications',
-  'whatsapp_messages',
-  'whatsapp_conversations',
-  'whatsapp_outbound_queue',
-  'sms_outbound_queue',
-  'passenger_auth_sessions',
-  'driver_status',
-  'trip_tracking',
-]);
-
 const FORWARD_HEADERS = ['apikey', 'authorization', 'accept', 'prefer', 'content-type', 'range'];
 
 export function parseSupabaseRest(value) {
@@ -42,11 +23,13 @@ export function parseSupabaseRest(value) {
   return { rpc: null, table, search: url.search };
 }
 
-export function restPlan(table, method) {
+export function restPlan(_table, method) {
   const verb = String(method || 'GET').toUpperCase();
-  const read = verb === 'GET' || verb === 'HEAD';
-  if (LIVE_TABLES.has(table)) return read ? 'supabase-first' : 'supabase-then-cloudflare';
-  return read ? 'cloudflare-first' : 'cloudflare-then-supabase';
+  return verb === 'GET' || verb === 'HEAD' ? 'cloudflare-first' : 'cloudflare-then-supabase';
+}
+
+export function isPointLookup(search) {
+  return /(?:^|[?&])(id|trip_id|driver_id)=eq\.[^&]+/.test(String(search || ''));
 }
 
 export function headerObject(headers) {

@@ -116,7 +116,7 @@ function buildRestQuery({ method, table, search = '', body = null, prefer = '', 
   const filters = [];
   const values = [];
   for (const [key, value] of params.entries()) {
-    if (['select', 'order', 'limit', 'offset', 'on_conflict'].includes(key)) continue;
+    if (['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'].includes(key)) continue;
     const filter = parseFilter(key, value);
     if (!filter) return { unsupported: `filtro ${key}` };
     filters.push(filter.sql);

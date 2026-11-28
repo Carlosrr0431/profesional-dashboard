@@ -36,9 +36,10 @@ async function recordFailure(env, area, operation, message, detail) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/health') {
+      ctx.waitUntil(ensureSync(env).catch(() => {}));
       try {
         const row = await env.DB.prepare(
           "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cf_failures'",
@@ -68,6 +69,138 @@ export default {
   },
 };
 
+const LIVE_PULLS = [
+  ['drivers', 'drivers?select=*&limit=200', ['id']],
+  ['driver_locations', 'driver_locations?select=*&limit=200', ['driver_id']],
+  ['trips', 'trips?select=*&status=in.(queued,pending,accepted,going_to_pickup,in_progress,scheduled)&limit=300', ['id']],
+  ['dispatch_queue', 'dispatch_queue?select=*&limit=200', ['trip_id']],
+  ['whatsapp_conversations', 'whatsapp_conversations?select=*&limit=200', ['id']],
+  ['whatsapp_messages', 'whatsapp_messages?select=*&order=created_at.desc&limit=80', ['id']],
+  ['whatsapp_outbound_queue', 'whatsapp_outbound_queue?select=*&order=created_at.desc&limit=80', ['id']],
+  ['sms_outbound_queue', 'sms_outbound_queue?select=*&order=created_at.desc&limit=40', ['id']],
+];
+
+const APP_CRONS = [
+  ['/api/dispatch-worker', 'dispatch'],
+  ['/api/Agente_IA', 'agente'],
+  ['/api/sms-queue-worker', 'sms'],
+];
+
+async function ensureSync(env) {
+  if (!env.LIVE_SYNC) return;
+  const id = env.LIVE_SYNC.idFromName('profesional');
+  await env.LIVE_SYNC.get(id).fetch('https://live-sync.internal/start');
+}
+
+async function pullLiveTables(env) {
+  const base = String(env.SUPABASE_URL || '').replace(/\/$/, '');
+  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!base || !key) throw new Error('Falta la conexión a Supabase en el worker');
+  for (const [table, path, primaryKey] of LIVE_PULLS) {
+    const response = await fetch(`${base}/rest/v1/${path}`, {
+      headers: {
+        apikey: key,
+        authorization: `Bearer ${key}`,
+        accept: 'application/json',
+      },
+    });
+    if (!response.ok) {
+      await recordFailure(env, 'sync', table, `Supabase respondió ${response.status}`, null);
+      continue;
+    }
+    const rows = await response.json().catch(() => null);
+    if (!Array.isArray(rows) || !rows.length) continue;
+    await upsertRows(env, table, rows, primaryKey);
+  }
+}
+
+async function upsertRows(env, table, rows, primaryKey) {
+  const keys = [...new Set(rows.flatMap((row) => Object.keys(row)))]
+    .filter((key) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key));
+  if (!keys.length) return;
+  const conflict = primaryKey.filter((key) => keys.includes(key));
+  const updates = keys.filter((key) => !conflict.includes(key))
+    .map((key) => `${quoteIdent(key)} = excluded.${quoteIdent(key)}`);
+  const sql = conflict.length
+    ? `INSERT INTO ${quoteIdent(table)} (${keys.map(quoteIdent).join(', ')}) VALUES (${keys.map(() => '?').join(', ')}) ON CONFLICT(${conflict.map(quoteIdent).join(', ')}) DO ${updates.length ? `UPDATE SET ${updates.join(', ')}` : 'NOTHING'}`
+    : `INSERT INTO ${quoteIdent(table)} (${keys.map(quoteIdent).join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`;
+  for (let index = 0; index < rows.length; index += 40) {
+    const chunk = rows.slice(index, index + 40);
+    await env.DB.batch(chunk.map((row) => env.DB.prepare(sql).bind(...keys.map((key) => {
+      const value = row[key];
+      if (value === undefined) return null;
+      if (typeof value === 'boolean') return value ? 1 : 0;
+      if (value && typeof value === 'object') return JSON.stringify(value);
+      return value;
+    }))));
+  }
+}
+
+async function tryCronLock(env) {
+  const now = new Date().toISOString();
+  const expires = new Date(Date.now() + 55000).toISOString();
+  const token = crypto.randomUUID();
+  const { results } = await env.DB.prepare(
+    `INSERT INTO worker_locks (lock_key, owner, lock_token, acquired_at, expires_at)
+     VALUES ('app-crons', 'cloudflare', ?, ?, ?)
+     ON CONFLICT(lock_key) DO UPDATE SET
+       owner = excluded.owner,
+       lock_token = excluded.lock_token,
+       acquired_at = excluded.acquired_at,
+       expires_at = excluded.expires_at
+     WHERE worker_locks.expires_at <= excluded.acquired_at
+     RETURNING lock_token`,
+  ).bind(token, now, expires).all();
+  return results?.[0]?.lock_token === token;
+}
+
+async function runAppCrons(env) {
+  if (env.CRON_ENABLED !== '1') return;
+  const locked = await tryCronLock(env);
+  if (!locked) return;
+  const base = String(env.APP_BASE_URL || '').replace(/\/$/, '');
+  if (!base || !env.CRON_SECRET) {
+    await recordFailure(env, 'cron', 'app', 'Falta la URL o el secreto del cron', null);
+    return;
+  }
+  for (const [path, name] of APP_CRONS) {
+    try {
+      const response = await fetch(`${base}${path}`, {
+        headers: { authorization: `Bearer ${env.CRON_SECRET}` },
+      });
+      await recordJob(env, name, response.ok, `HTTP ${response.status}`);
+    } catch (error) {
+      await recordFailure(env, 'cron', name, error.message || 'No se pudo llamar', null);
+    }
+  }
+}
+
+export class LiveSync {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+
+  async fetch() {
+    const current = await this.ctx.storage.getAlarm();
+    if (!current) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    return new Response('ok');
+  }
+
+  async alarm() {
+    try {
+      await pullLiveTables(this.env);
+    } catch (error) {
+      try {
+        await recordFailure(this.env, 'sync', 'live', error.message || 'No se pudo copiar', null);
+      } catch {
+        // La tabla de fallas no está disponible.
+      }
+    }
+    await this.ctx.storage.setAlarm(Date.now() + 5000);
+  }
+}
+
 async function runHeartbeat(env) {
   try {
     const trips = await env.DB.prepare('SELECT COUNT(*) AS total FROM trips').first();
@@ -78,6 +211,25 @@ async function runHeartbeat(env) {
       await recordFailure(env, 'cron', 'heartbeat', message, null);
     } catch {
       // La propia tabla de fallas no está. El próximo request de salud lo va a mostrar.
+    }
+  }
+  try {
+    await pullLiveTables(env);
+  } catch (error) {
+    try {
+      await recordFailure(env, 'sync', 'live', error.message || 'No se pudo copiar', null);
+    } catch {
+      // Sin tabla de fallas.
+    }
+  }
+  try {
+    await ensureSync(env);
+    await runAppCrons(env);
+  } catch (error) {
+    try {
+      await recordFailure(env, 'cron', 'app', error.message || 'No se pudo disparar', null);
+    } catch {
+      // Sin tabla de fallas.
     }
   }
 }

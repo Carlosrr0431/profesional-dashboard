@@ -12,5 +12,13 @@
   ],
   "triggers": {
     "crons": ["* * * * *"]
-  }
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "LIVE_SYNC", "class_name": "LiveSync" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1-live-sync", "new_sqlite_classes": ["LiveSync"] }
+  ]
 }
