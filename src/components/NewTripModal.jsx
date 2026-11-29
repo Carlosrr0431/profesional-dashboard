@@ -280,6 +280,7 @@ export default function NewTripModal({
     setPickupLat(lat); setPickupLng(lng);
     setPlaceId(place.placeId || '');
     setPickupGeocodeSource(place.geocodeSource || null);
+    setShowOnMap(true);
     setError('');
     if (!options.refreshed) confirmMovedPlace(place, pickupRefreshRef, (next) => onPickupSelect(next, { refreshed: true }));
   };
@@ -309,6 +310,7 @@ export default function NewTripModal({
     setDestLng(lng);
     setDestPlaceId(place.placeId || '');
     setDestGeocodeSource(place.geocodeSource || null);
+    setShowOnMap(true);
     setError('');
     if (!options.refreshed) confirmMovedPlace(place, destRefreshRef, (next) => onDestSelect(next, { refreshed: true }));
   };

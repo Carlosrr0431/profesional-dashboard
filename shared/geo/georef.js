@@ -378,6 +378,60 @@ async function materializeGeorefDirecciones(items) {
  * Punto oficial de Georef. Si la altura no trae lat/lon, no se inventa:
  * el llamador pide el punto a Google y lo deja en la caché.
  */
+function foldStreetName(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** "Gabriel Gomez Recio" y "RECIO GOMEZ" son la misma calle. "Caseros" no alcanza. */
+function streetNamesAgreeForProjection(query, streetName) {
+  const skip = new Set(['calle', 'avenida', 'av', 'avda', 'pasaje', 'general', 'gral', 'doctor', 'salta', 'capital']);
+  const tokens = (value) => foldStreetName(value)
+    .split(' ')
+    .filter((token) => token.length >= 4 && !skip.has(token) && !/^\d+$/.test(token));
+  const wanted = tokens(query);
+  const found = tokens(streetName);
+  if (wanted.length < 2 || found.length < 2) return false;
+  const shared = found.filter((token) => wanted.includes(token));
+  return shared.length >= 2;
+}
+
+/** Georef nombra la altura pero no trae lat/lon. Se proyecta solo sobre esa misma calle. */
+async function unmappedCadastreStreet(query) {
+  const trimmed = String(query || '').trim();
+  if (!trimmed || pickPrimaryHouseNumber(trimmed) == null) return null;
+  const hits = await fetchGeorefDirecciones(trimmed, { max: 4 });
+  for (const item of hits || []) {
+    if (mapGeorefDireccion(item)) continue;
+    const name = String(item?.calle?.nombre || '').trim();
+    const height = Number(item?.altura?.valor);
+    if (!name || !(height > 0) || !streetNamesAgreeForProjection(trimmed, name)) continue;
+    return { name, height };
+  }
+  return null;
+}
+
+async function projectMissingGeorefHeight(query) {
+  const trimmed = String(query || '').trim();
+  if (!trimmed || pickPrimaryHouseNumber(trimmed) == null) return null;
+  const hits = await fetchGeorefDirecciones(trimmed, { max: 4 });
+  for (const item of hits || []) {
+    if (mapGeorefDireccion(item)) continue;
+    const name = String(item?.calle?.nombre || '').trim();
+    if (!streetNamesAgreeForProjection(trimmed, name)) continue;
+    const estimated = await estimateMissingGeorefPin(item);
+    if (estimated && Number.isFinite(Number(estimated.lat)) && Number.isFinite(Number(estimated.lng))) {
+      return estimated;
+    }
+  }
+  return null;
+}
+
 async function lookupGeorefHouseNumbers(query, max = 3) {
   const trimmed = String(query || '').trim();
   if (!trimmed || pickPrimaryHouseNumber(trimmed) == null) {
@@ -453,4 +507,7 @@ module.exports = {
   searchGeorefAddress,
   lookupGeorefHouseNumbers,
   resolveGeorefPlaceId,
+  streetNamesAgreeForProjection,
+  projectMissingGeorefHeight,
+  unmappedCadastreStreet,
 };

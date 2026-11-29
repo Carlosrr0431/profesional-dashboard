@@ -487,7 +487,27 @@ const STREET_QUERY_TYPES = {
 const STREET_QUERY_SKIP = new Set([
   ...GENERIC_ADDRESS_TOKENS,
   'de', 'del', 'la', 'las', 'los', 'el', 'y',
+  'mza', 'manzana', 'lote', 'mz',
 ]);
+
+const DATE_STREET_MONTHS = 'enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre';
+
+/** "10 de Octubre 265": el 10 es la calle y el 265 es la puerta. */
+function dateStreetDoor(value) {
+  const folded = normalizeForMatch(value);
+  const match = folded.match(new RegExp(`\\b(\\d{1,2})\\s+de\\s+(${DATE_STREET_MONTHS})\\b(?:\\s+(\\d{1,5}))?`));
+  if (!match) return null;
+  return {
+    day: match[1],
+    month: match[2],
+    door: match[3] ? Number(match[3]) : null,
+  };
+}
+
+/** Manzana y lote no son una altura de calle. */
+function isParcelAddress(value) {
+  return /\b(?:mza|manzana|lote|mz)\b/.test(normalizeForMatch(value));
+}
 
 /**
  * Calles y pasajes del padrón de Salta que coinciden con lo escrito.
@@ -510,9 +530,17 @@ function searchStreetCatalog(query, limit = 8) {
   }
   if (!content.some((token) => token.length >= 3)) return [];
 
+  const dated = dateStreetDoor(query);
   const hits = [];
   for (const street of catalog.streets) {
     if (wantsType && street.type !== wantsType) continue;
+    if (dated) {
+      const name = normalizeForMatch(`${street.nameKey || ''} ${street.fullLabel || ''}`);
+      const tokens = new Set(street.tokens || []);
+      const sameDay = tokens.has(dated.day) || name.includes(`${dated.day} de ${dated.month}`);
+      const sameMonth = tokens.has(dated.month) || name.includes(dated.month);
+      if (!sameDay || !sameMonth) continue;
+    }
     let exact = 0;
     const matches = content.every((token) => street.tokens.some((word) => {
       if (word === token) {
@@ -647,8 +675,44 @@ const GREATER_SALTA_LOCALITY_PATTERNS = [
 ];
 
 function pickPrimaryHouseNumber(query) {
+  if (isParcelAddress(query)) return null;
+  const dated = dateStreetDoor(query);
+  if (dated) return dated.door;
   const nums = [...extractNumbers(query)].filter((n) => n >= 1 && n <= 9999);
   return nums.length > 0 ? nums[0] : null;
+}
+
+/** "Siglo XXI manzana 356" coincide con el barrio, no con una calle llamada Manzanares. */
+function parcelLookupText(value) {
+  return normalizeForMatch(value)
+    .replace(/\b(?:mza|manzana|mz|lote|casa)\s+\d{1,5}\b/g, ' ')
+    .replace(/\b(?:mza|manzana|mz|lote)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parcelHitScore(blob) {
+  const text = normalizeForMatch(blob).replace(/\bbo\b/g, 'barrio');
+  let score = 0;
+  if (/\b(barrio|mzna|manzana|mza)\b/.test(text)) score += 3;
+  if (/\bsiglo\b/.test(text) && /\b(xxi|21)\b/.test(text)) score += 2;
+  if (/\b(universidad|farmacia|comedor|cancha|sandwicheria)\b/.test(text) && !/\b(barrio|mzna|manzana)\b/.test(text)) {
+    score -= 4;
+  }
+  return score;
+}
+
+function parcelPlaceAgrees(query, blob) {
+  const skip = new Set(['mza', 'manzana', 'lote', 'mz', 'casa', 'barrio', 'salta', 'capital', 'argentina']);
+  const tokens = (value) => normalizeForMatch(value)
+    .split(' ')
+    .filter((token) => token.length >= 4 && !skip.has(token) && !/^\d+$/.test(token));
+  const wanted = tokens(query);
+  if (!wanted.length) return false;
+  const found = tokens(blob);
+  return wanted.every((word) => found.some((other) => (
+    other === word || other.startsWith(word) || word.startsWith(other)
+  )));
 }
 
 /** "J. M. Leguizamon 1455" y "Cnel. Moldes al 200" también se buscan sin el título. */
@@ -1204,6 +1268,11 @@ module.exports = {
   applyQueryHouseNumberToLabel,
   parseStreetHouseFromQuery,
   pickPrimaryHouseNumber,
+  dateStreetDoor,
+  isParcelAddress,
+  parcelPlaceAgrees,
+  parcelHitScore,
+  parcelLookupText,
   placeLabelMatchesQuery,
   labelsAreOneStreet,
   expandAbbreviatedStreetQueries,

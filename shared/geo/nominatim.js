@@ -21,6 +21,10 @@ const {
   applyQueryHouseNumberToLabel,
   parseStreetHouseFromQuery,
   pickPrimaryHouseNumber,
+  isParcelAddress,
+  parcelPlaceAgrees,
+  parcelHitScore,
+  parcelLookupText,
   sameNumberedStreet,
   expandAbbreviatedStreetQueries,
   ensureStreetCatalog,
@@ -37,7 +41,7 @@ const {
   buildPoiAutocompleteQueries,
   normalizePoiText,
 } = require('../salta-known-pois');
-const { searchGeorefAddress, lookupGeorefHouseNumbers, resolveGeorefPlaceId, fetchGeorefCalles } = require('./georef');
+const { searchGeorefAddress, lookupGeorefHouseNumbers, resolveGeorefPlaceId, fetchGeorefCalles, projectMissingGeorefHeight, unmappedCadastreStreet } = require('./georef');
 const { streetNameAgrees } = require('./placesBudget');
 const { fuzzySearch: tomtomFuzzySearch, reverseGeocodeCoords: tomtomReverseGeocode } = require('./tomtomClient');
 
@@ -608,20 +612,21 @@ async function geocodeAddressGoogleGap(query, options = {}) {
   try {
     const { createSessionToken } = require('./googlePlaces');
     const sessionToken = options.sessionToken || createSessionToken();
-    const number = pickPrimaryHouseNumber(query);
+    const parcelSource = options.parcelQuery || (isParcelAddress(query) ? query : '');
+    const parcel = Boolean(parcelSource);
+    const number = parcel ? null : pickPrimaryHouseNumber(query);
     const cacheQueries = [query, ...(options.cacheQueries || [])];
+    const placeAgrees = (blob) => (parcel ? parcelPlaceAgrees(parcelSource, blob) : streetNameAgrees(query, blob));
     const resolveGap = async (suggestions) => {
       let detailsUsed = 0;
       for (const hit of suggestions) {
         if (!isGooglePlaceId(hit?.placeId)) continue;
-        const hitNumber = pickPrimaryHouseNumber(
-          `${hit.title || ''} ${hit.address || ''} ${hit.formattedAddress || ''}`,
-        );
+        const hitBlob = `${hit.title || ''} ${hit.subtitle || ''} ${hit.address || ''} ${hit.formattedAddress || ''}`;
+        const hitNumber = pickPrimaryHouseNumber(hitBlob);
         if (number != null && hitNumber !== number) continue;
         // Mismo número pero otra calle (Google trae "Manuela Gonzalez de Todd" para "Jose Maria Todd"):
         // se descarta antes de gastar un Place Details.
-        const hitBlob = `${hit.title || ''} ${hit.subtitle || ''} ${hit.address || ''} ${hit.formattedAddress || ''}`;
-        if (number != null && !streetNameAgrees(query, hitBlob)) continue;
+        if ((number != null || parcel) && !placeAgrees(hitBlob)) continue;
         const cachedLat = Number(hit.lat);
         const cachedLng = Number(hit.lng);
         if (Number.isFinite(cachedLat) && Number.isFinite(cachedLng)) {
@@ -650,10 +655,10 @@ async function geocodeAddressGoogleGap(query, options = {}) {
           continue;
         }
         if (!coordsAllowedForQuery(details.lat, details.lng, query)) continue;
-        const detailNumber = pickPrimaryHouseNumber(
-          `${hit.title || ''} ${hit.address || ''} ${details.formattedAddress || ''}`,
-        );
+        const detailBlob = `${hit.title || ''} ${hit.address || ''} ${details.formattedAddress || ''}`;
+        const detailNumber = pickPrimaryHouseNumber(detailBlob);
         if (number != null && detailNumber !== number) continue;
+        if ((number != null || parcel) && !placeAgrees(detailBlob)) continue;
         const resolved = {
           lat: details.lat,
           lng: details.lng,
@@ -671,18 +676,68 @@ async function geocodeAddressGoogleGap(query, options = {}) {
       }
       return null;
     };
-    const first = await googleSearchPoi(query, 5, { sessionToken });
+    const rankParcel = (suggestions) => {
+      if (!parcel) return suggestions;
+      return (suggestions || [])
+        .map((hit) => ({
+          hit,
+          score: parcelHitScore(`${hit?.title || ''} ${hit?.subtitle || ''} ${hit?.address || ''}`),
+        }))
+        .filter((item) => item.score >= 2)
+        .sort((a, b) => b.score - a.score)
+        .map((item) => item.hit);
+    };
+    const first = rankParcel(await googleSearchPoi(query, 5, { sessionToken }));
     const resolved = await resolveGap(first);
     if (resolved) return resolved;
-    const fresh = await googleSearchPoi(query, 5, {
+    const fresh = rankParcel(await googleSearchPoi(query, 5, {
       sessionToken,
       skipSavedSearch: true,
       skipKnownPlaces: true,
-    });
+    }));
     return resolveGap(fresh);
   } catch {
     return null;
   }
+}
+
+/** El padrón dice RECIO GOMEZ 649 pero no tiene punto. Google lo conoce como Recio 649. */
+async function googlePinForCadastreStreet(query, options = {}) {
+  const cadastre = await unmappedCadastreStreet(query).catch(() => null);
+  if (!cadastre) return null;
+  const { createSessionToken } = require('./googlePlaces');
+  const sessionToken = options.sessionToken || createSessionToken();
+  const lead = foldStreetText(cadastre.name).split(/\s+/).find((token) => token.length >= 4);
+  if (!lead) return null;
+  const suggestions = await googleSearchPoi(`${cadastre.name} ${cadastre.height}, Salta`, 5, { sessionToken });
+  for (const hit of suggestions || []) {
+    if (!isGooglePlaceId(hit?.placeId)) continue;
+    const title = foldStreetText(hit.title);
+    const blob = foldStreetText(`${hit.title || ''} ${hit.subtitle || ''} ${hit.address || ''}`);
+    if (!title.includes(lead)) continue;
+    if (!blob.includes(String(cadastre.height))) continue;
+    try {
+      const details = await getGooglePlaceDetails(hit.placeId, {
+        sessionToken: hit.sessionToken || sessionToken,
+        formattedAddress: hit.address,
+        title: hit.title,
+        subtitle: hit.subtitle,
+      });
+      if (!coordsAllowedForQuery(details.lat, details.lng, query)) continue;
+      return {
+        lat: details.lat,
+        lng: details.lng,
+        formattedAddress: googleGapLabel(hit, details),
+        placeId: details.placeId || hit.placeId,
+        title: hit.title || null,
+        subtitle: hit.subtitle || null,
+        geocodeSource: details.geocodeSource || 'google_place_details_essentials',
+      };
+    } catch {
+      // Probar el siguiente resultado de esa calle.
+    }
+  }
+  return null;
 }
 
 async function geocodeAddress(address, options = {}) {
@@ -776,6 +831,26 @@ async function geocodeAddress(address, options = {}) {
       const formattedAddress = concreteAddress(query, exact.formattedAddress);
       if (formattedAddress) return { ...exact, formattedAddress };
     }
+    const projected = await projectMissingGeorefHeight(query).catch(() => null);
+    if (projected && Number.isFinite(Number(projected.lat)) && Number.isFinite(Number(projected.lng))) {
+      const formattedAddress = concreteAddress(query, projected.formattedAddress || query);
+      if (formattedAddress) {
+        return {
+          lat: Number(projected.lat),
+          lng: Number(projected.lng),
+          formattedAddress,
+          placeId: projected.placeId || null,
+          geocodeSource: 'georef',
+        };
+      }
+    }
+    if (pack.missingLabel) {
+      const streetPoint = await googlePinForCadastreStreet(query, options);
+      if (streetPoint) {
+        const formattedAddress = concreteAddress(query, streetPoint.formattedAddress || query);
+        if (formattedAddress) return { ...streetPoint, formattedAddress };
+      }
+    }
     if (!(pack.missingLabel && isGoogleConfigured())) {
       const local = await fromOwnMap();
       if (local) return local;
@@ -785,7 +860,13 @@ async function geocodeAddress(address, options = {}) {
 
   const local = await fromOwnMap();
   if (local) return local;
-  const googleGap = await geocodeAddressGoogleGap(query, options);
+  const lookupQuery = isParcelAddress(query)
+    ? `Barrio ${parcelLookupText(query)}, Salta`
+    : query;
+  const googleGap = await geocodeAddressGoogleGap(lookupQuery, {
+    ...options,
+    parcelQuery: isParcelAddress(query) ? query : undefined,
+  });
   if (googleGap) return googleGap;
 
   throw new Error('No se encontró la dirección');
