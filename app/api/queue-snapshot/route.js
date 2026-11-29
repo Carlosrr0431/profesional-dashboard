@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { queuedMapPoint } from '../../../../src/lib/queuedMapPoint';
 
 function getSupabaseAdmin() {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -22,28 +23,22 @@ export async function GET() {
     const supabase = getSupabaseAdmin();
 
     const queueSelect =
-      'id, passenger_name, passenger_phone, origin_address, destination_address, destination_lat, destination_lng, price, distance_km, duration_minutes, dispatch_attempts, notes, created_at, dispatch_status, status, next_after_trip_id, driver_id';
+      'id, passenger_name, passenger_phone, origin_address, origin_lat, origin_lng, destination_address, destination_lat, destination_lng, price, distance_km, duration_minutes, dispatch_attempts, notes, created_at, accepted_at, dispatch_status, status, next_after_trip_id, driver_id';
 
-    const [{ data: queuedTripsRaw, error: queuedErr }, { data: nextTripOffersRaw, error: nextTripErr }] = await Promise.all([
-      supabase
-        .from('trips')
-        .select(queueSelect)
-        .eq('status', 'queued')
-        .order('created_at', { ascending: true }),
-      supabase
-        .from('trips')
-        .select(queueSelect)
-        .eq('status', 'pending')
-        .not('next_after_trip_id', 'is', null)
-        .order('created_at', { ascending: true }),
-    ]);
+    const { data: openTripsRaw, error: openErr } = await supabase
+      .from('trips')
+      .select(queueSelect)
+      .in('status', ['queued', 'pending'])
+      .order('created_at', { ascending: true });
 
-    if (queuedErr) throw queuedErr;
-    if (nextTripErr) throw nextTripErr;
+    if (openErr) throw openErr;
 
-    const queuedTrips = [...(queuedTripsRaw || []), ...(nextTripOffersRaw || [])]
-      .filter((t) => t.dispatch_status !== 'hold')
+    const openTrips = (openTripsRaw || [])
+      .filter((trip) => trip.dispatch_status !== 'hold' && !trip.accepted_at);
+    const queuedTrips = openTrips
+      .filter((trip) => trip.status === 'queued' || (trip.status === 'pending' && trip.next_after_trip_id))
       .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    const mapPoints = openTrips.map(queuedMapPoint).filter(Boolean);
 
     // Log de viajes recientes creados desde WhatsApp (marcados [APPROACH_ONLY])
     // Incluye todos los estados: pending, accepted, in_progress, completed, cancelled
@@ -110,7 +105,7 @@ export async function GET() {
       nextAfterTripId: trip.next_after_trip_id || null,
     }));
 
-    return NextResponse.json({ ok: true, data: { queue, log } });
+    return NextResponse.json({ ok: true, data: { queue, log, mapPoints } });
   } catch (err) {
     return NextResponse.json(
       {

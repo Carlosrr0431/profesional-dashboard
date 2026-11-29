@@ -367,6 +367,7 @@ const MapView = memo(function MapView({
   drivers = [],
   trips = [],
   pendingPassengers = [],
+  queuedMapPoints = [],
   selectedId = null,
   selectedDriverId = null,
   onSelectDriver,
@@ -395,7 +396,9 @@ const MapView = memo(function MapView({
   const [pickupPoints, setPickupPoints] = useState(null);
   const [pickupError, setPickupError] = useState('');
   const resolvedSelectedId = selectedId ?? selectedDriverId ?? null;
-  const tripList = trips?.length ? trips : pendingPassengers;
+  const tripList = queuedMapPoints?.length
+    ? queuedMapPoints
+    : (trips?.length ? trips : pendingPassengers);
   const selectedSet = multiSelectedIds instanceof Set
     ? multiSelectedIds
     : new Set(Array.isArray(multiSelectedIds) ? multiSelectedIds : []);

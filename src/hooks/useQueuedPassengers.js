@@ -43,11 +43,13 @@ async function fetchQueueSnapshot() {
   return {
     queue: payload?.data?.queue || [],
     log: payload?.data?.log || [],
+    mapPoints: payload?.data?.mapPoints || [],
   };
 }
 
 export function useQueuedPassengers() {
   const [queuedRaw, setQueuedRaw] = useState([]);
+  const [mapPoints, setMapPoints] = useState([]);
   const [dispatchLog, setDispatchLog] = useState([]);
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -70,6 +72,7 @@ export function useQueuedPassengers() {
       }
 
       setDispatchLog(result.log);
+      setMapPoints(Array.isArray(result.mapPoints) ? result.mapPoints : []);
       setQueuedRaw(() => {
         let next = result.queue;
         const last = lastTripPayloadRef.current;
@@ -147,5 +150,5 @@ export function useQueuedPassengers() {
     longestWaitMinutes: queuedList.length > 0 ? Math.max(...queuedList.map((c) => c.waitMinutes)) : 0,
   };
 
-  return { queuedList, dispatchLog, stats, loading, lastUpdated, refetch: fetchAll };
+  return { queuedList, mapPoints, dispatchLog, stats, loading, lastUpdated, refetch: fetchAll };
 }

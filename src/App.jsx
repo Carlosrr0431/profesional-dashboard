@@ -1040,6 +1040,7 @@ export default function App() {
               <MapView
                 drivers={drivers}
                 pendingPassengers={pendingPassengers}
+                queuedMapPoints={queueData.mapPoints}
                 selectedId={selectedId}
                 onSelectDriver={setSelectedId}
                 mapRef={mapRef}
