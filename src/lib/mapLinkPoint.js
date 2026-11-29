@@ -1,4 +1,6 @@
-import { parseGoogleMapsPoint } from '../../shared/savedAddressMatch';
+import { parseGoogleMapsPoint, placeQueryFromMapLink } from '../../shared/savedAddressMatch';
+
+export { placeQueryFromMapLink };
 
 export function looksLikeMapLink(value) {
   const text = String(value || '').trim();

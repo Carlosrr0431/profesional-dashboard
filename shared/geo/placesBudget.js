@@ -83,8 +83,10 @@ function streetNameAgrees(query, blob) {
   if (wanted.length < 2) return true;
   const found = significantStreetTokens(blob);
   if (!found.length) return true;
-  const matched = wanted.filter((word) => found.some((other) => sameStreetWord(word, other))).length;
-  return matched * 2 >= wanted.length;
+  const matchedWords = wanted.filter((word) => found.some((other) => sameStreetWord(word, other)));
+  const last = wanted[wanted.length - 1];
+  if (wanted.length >= 3 && !matchedWords.some((word) => sameStreetWord(word, last))) return false;
+  return matchedWords.length * 2 >= wanted.length;
 }
 
 /** El número que devuelve la base es el total DESPUÉS de sumar esta llamada. */

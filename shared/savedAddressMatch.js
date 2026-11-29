@@ -138,6 +138,27 @@ function parseGoogleMapsPoint(input) {
   return { lat, lng };
 }
 
+/** "maps/place/Baca+538,/" no trae pin: el lugar es Baca 538. */
+function placeQueryFromMapLink(input) {
+  const text = decodeMapText(input);
+  if (!/google\.[^/\s]+\/maps|maps\.google\.|maps\.app\.goo\.gl|goo\.gl\/maps/i.test(text)) return '';
+  const place = text.match(/\/maps\/place\/([^?#]+)/i);
+  const query = text.match(/[?&](?:q|query)=([^&]+)/i);
+  const raw = place ? place[1] : (query ? query[1] : '');
+  if (!raw) return '';
+  let name = raw.replace(/\+/g, ' ');
+  try { name = decodeURIComponent(name); } catch { /* ya venía decodificado */ }
+  name = name
+    .split('/')[0]
+    .split('@')[0]
+    .replace(/,+\s*$/g, '')
+    .replace(/,\s*(?:salta|argentina|capital)\b.*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!name || name.length < 3 || /^-?\d+(?:\.\d+)?(?:\s*,\s*-?\d+(?:\.\d+)?)?$/.test(name)) return '';
+  return name;
+}
+
 /** La puerta guardada solo vale para esa altura. Independencia 392 no es la 220. */
 function savedDoorMatches(title, query) {
   const nums = (value) => {
@@ -159,4 +180,5 @@ module.exports = {
   savedDoorMatches,
   queryOverlapScore,
   parseGoogleMapsPoint,
+  placeQueryFromMapLink,
 };

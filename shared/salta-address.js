@@ -674,6 +674,20 @@ const GREATER_SALTA_LOCALITY_PATTERNS = [
   /\bembarcacion\b/i,
 ];
 
+/** "Baca 538" es la única calle Baca del padrón: Jose Manuel Baca 538. */
+function catalogStreetForShortQuery(query) {
+  const text = String(query || '').trim();
+  if (!text) return '';
+  const hits = searchStreetCatalog(text, 4);
+  if (hits.length !== 1) return '';
+  const street = hits[0];
+  const foldedQuery = normalizeForMatch(text);
+  const foldedName = normalizeForMatch(street.nameKey || street.name || '');
+  if (!foldedName || foldedQuery.includes(foldedName)) return '';
+  const door = pickPrimaryHouseNumber(text);
+  return door == null ? street.fullLabel : `${street.fullLabel} ${door}`;
+}
+
 function pickPrimaryHouseNumber(query) {
   if (isParcelAddress(query)) return null;
   const dated = dateStreetDoor(query);
@@ -1111,13 +1125,39 @@ function significantStreetTokens(text) {
     .filter((token) => token.length >= 4 && !GENERIC_ADDRESS_TOKENS.has(token) && !HONORIFIC_TOKENS.has(token));
 }
 
+function initialismMatches(road, otherText) {
+  const words = (value) => normalizeForMatch(value)
+    .replace(/\b(?:calle|avenida|av|avda|pasaje|pje|psje)\b/g, ' ')
+    .replace(/\b\d{1,5}\b/g, ' ')
+    .split(' ')
+    .filter((token) => token && !['de', 'del', 'la', 'el', 'los', 'las', 'y', 'salta', 'capital'].includes(token));
+  const roadWords = words(road);
+  const queryWords = words(otherText);
+  if (roadWords.length < 2 || roadWords.length !== queryWords.length) return false;
+  return roadWords.every((word, index) => {
+    const other = queryWords[index];
+    if (word === other) return true;
+    if (word.length === 1 && other.startsWith(word)) return true;
+    if (other.length === 1 && word.startsWith(other)) return true;
+    return false;
+  });
+}
+
 function sameNumberedStreet(road, otherText, houseNumber) {
   const folded = normalizeForMatch(otherText);
   if (!new RegExp(`\\b${houseNumber}\\b`).test(folded)) return false;
+  if (initialismMatches(road, otherText)) return true;
   const roadTokens = [...new Set(significantStreetTokens(road))];
   const otherTokens = [...new Set(significantStreetTokens(otherText))];
   if (!roadTokens.length || !otherTokens.length) return false;
   const shared = roadTokens.filter((token) => otherTokens.includes(token));
+  if (otherTokens.length >= 3) {
+    const last = otherTokens[otherTokens.length - 1];
+    const lastOk = roadTokens.some((token) => (
+      token === last || (token.length >= 4 && last.length >= 4 && (token.startsWith(last) || last.startsWith(token)))
+    ));
+    if (!lastOk) return false;
+  }
   if (roadTokens.length >= 2 && otherTokens.length >= 2) return shared.length >= 2;
   // "J. M. Zuviria" queda en un token. "Güemes" (6) no alcanza: hay varias calles.
   if (shared.length === 1 && shared[0].length >= 7) {
@@ -1260,6 +1300,7 @@ module.exports = {
   buildAddressSearchQueries,
   getCatalogAddressVariants,
   searchStreetCatalog,
+  catalogStreetForShortQuery,
   scoreCandidateAgainstQuery,
   formatAutocompleteInput,
   formatAddressSuggestion,

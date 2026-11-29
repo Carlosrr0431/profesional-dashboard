@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { formatMapPointLabel, readMapLinkPoint } from '../lib/mapLinkPoint';
+import { formatMapPointLabel, looksLikeMapLink, placeQueryFromMapLink, readMapLinkPoint } from '../lib/mapLinkPoint';
 
 const STYLES = `
 @keyframes _ac_spin { to { transform: rotate(360deg); } }
@@ -273,9 +273,19 @@ export default function AddressAutocomplete({
   const handleInput = (e) => {
     pickSeqRef.current += 1;
     const text = e.target.value;
-    if (acceptMapLink && readMapLinkPoint(text)) {
-      void applyMapLink(text);
-      return;
+    if (acceptMapLink && looksLikeMapLink(text)) {
+      if (readMapLinkPoint(text)) {
+        void applyMapLink(text);
+        return;
+      }
+      const place = placeQueryFromMapLink(text);
+      if (place) {
+        setQuery(place);
+        onChange?.(place);
+        if (debounceRef.current) clearTimeout(debounceRef.current);
+        debounceRef.current = setTimeout(() => fetchSuggestions(place), 80);
+        return;
+      }
     }
     setQuery(text);
     onChange?.(text);

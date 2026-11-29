@@ -29,6 +29,7 @@ const {
   expandAbbreviatedStreetQueries,
   ensureStreetCatalog,
   searchStreetCatalog,
+  catalogStreetForShortQuery,
   isVagueLocalityAddress,
 } = require('../salta-address');
 const { findPinnedAddresses, findPinnedAddress, pinnedAddressSuggestion, pinnedAddressById } = require('../pinned-addresses');
@@ -43,6 +44,7 @@ const {
 } = require('../salta-known-pois');
 const { searchGeorefAddress, lookupGeorefHouseNumbers, resolveGeorefPlaceId, fetchGeorefCalles, projectMissingGeorefHeight, unmappedCadastreStreet } = require('./georef');
 const { streetNameAgrees } = require('./placesBudget');
+const { placeQueryFromMapLink } = require('../savedAddressMatch');
 const { fuzzySearch: tomtomFuzzySearch, reverseGeocodeCoords: tomtomReverseGeocode } = require('./tomtomClient');
 
 const PUBLIC_NOMINATIM_BASE_URL = 'https://nominatim.openstreetmap.org';
@@ -655,10 +657,11 @@ async function geocodeAddressGoogleGap(query, options = {}) {
           continue;
         }
         if (!coordsAllowedForQuery(details.lat, details.lng, query)) continue;
-        const detailBlob = `${hit.title || ''} ${hit.address || ''} ${details.formattedAddress || ''}`;
-        const detailNumber = pickPrimaryHouseNumber(detailBlob);
+        const detailAddress = String(details.formattedAddress || '').trim();
+        const detailBlob = `${hit.title || ''} ${hit.address || ''} ${detailAddress}`;
+        const detailNumber = pickPrimaryHouseNumber(detailAddress || detailBlob);
         if (number != null && detailNumber !== number) continue;
-        if ((number != null || parcel) && !placeAgrees(detailBlob)) continue;
+        if ((number != null || parcel) && !placeAgrees(detailAddress || detailBlob)) continue;
         const resolved = {
           lat: details.lat,
           lng: details.lng,
@@ -740,8 +743,14 @@ async function googlePinForCadastreStreet(query, options = {}) {
   return null;
 }
 
+function prepareLookupAddress(value) {
+  const fromLink = placeQueryFromMapLink(value);
+  const base = fromLink || String(value || '').trim();
+  return catalogStreetForShortQuery(base) || base;
+}
+
 async function geocodeAddress(address, options = {}) {
-  const query = String(address || '').trim();
+  const query = prepareLookupAddress(address);
   if (!query) throw new Error('Dirección vacía');
 
   const pinned = findPinnedAddress(query);

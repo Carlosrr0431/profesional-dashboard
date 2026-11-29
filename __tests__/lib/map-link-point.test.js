@@ -1,4 +1,5 @@
-const { looksLikeMapLink, readMapLinkPoint, formatMapPointLabel, readGpsPinFromPassengerText } = require('../../src/lib/mapLinkPoint');
+const { looksLikeMapLink, readMapLinkPoint, formatMapPointLabel, readGpsPinFromPassengerText, placeQueryFromMapLink } = require('../../src/lib/mapLinkPoint');
+const { catalogStreetForShortQuery, sameNumberedStreet } = require('../../shared/salta-address');
 
 describe('enlace de mapa en el origen', () => {
   const url = 'https://www.google.com/maps?q=-24.7944312,-65.3768616&z=17&hl=es';
@@ -22,6 +23,16 @@ describe('enlace de mapa en el origen', () => {
 
   it('no trata una dirección como enlace', () => {
     expect(readMapLinkPoint('Belgrano 1200')).toBeNull();
+  });
+
+  it('un enlace sin pin usa el nombre del lugar, y Baca es Jose Manuel Baca', () => {
+    const url = 'https://www.google.com/maps/place/Baca+538,+/';
+    expect(looksLikeMapLink(url)).toBe(true);
+    expect(readMapLinkPoint(url)).toBeNull();
+    expect(placeQueryFromMapLink(url)).toBe('Baca 538');
+    expect(catalogStreetForShortQuery('Baca 538')).toBe('Calle Jose Manuel Baca 538');
+    expect(sameNumberedStreet('J M BACA', 'Calle Jose Manuel Baca 538', 538)).toBe(true);
+    expect(sameNumberedStreet('JOSE MANUEL ESTRADA', 'Calle Jose Manuel Baca 538', 538)).toBe(false);
   });
 
   it('el pin de Angelelli no usa la coordenada embebida de otro lugar', () => {

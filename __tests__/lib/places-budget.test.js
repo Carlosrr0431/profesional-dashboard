@@ -1,4 +1,4 @@
-const { cachedPoiMatches, interpretPlacesConsume, placesBillingPeriod, PLACES_MONTHLY_CALL_LIMIT } = require('../../shared/geo/placesBudget');
+const { cachedPoiMatches, interpretPlacesConsume, placesBillingPeriod, PLACES_MONTHLY_CALL_LIMIT, streetNameAgrees } = require('../../shared/geo/placesBudget');
 const { autocompleteAddressSalta, mergeGoogleFirst, setPlacesBudget } = require('../../shared/geo/googlePlaces');
 
 describe('contador de Places', () => {
@@ -20,6 +20,8 @@ describe('contador de Places', () => {
     expect(cachedPoiMatches('Maipú 480, Salta', 'maipu 48')).toBe(false);
     expect(cachedPoiMatches('Barrio Río Ancho, Casa 2, Gomería', 'barrio san jose')).toBe(false);
     expect(cachedPoiMatches('Centro Vecinal Barrio San José, Salta', 'barrio san jose')).toBe(true);
+    expect(streetNameAgrees('Jose Manuel Baca 538', 'Pasaje José Manuel Estrada 538, Salta')).toBe(false);
+    expect(streetNameAgrees('Jose Manuel Baca 538', 'Calle José Manuel Baca 538, Salta')).toBe(true);
   });
 });
 
