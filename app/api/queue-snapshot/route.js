@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { queuedMapPoint } from '../../../../src/lib/queuedMapPoint';
+import { queuedMapPoint } from '../../../src/lib/queuedMapPoint';
 
 function getSupabaseAdmin() {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
