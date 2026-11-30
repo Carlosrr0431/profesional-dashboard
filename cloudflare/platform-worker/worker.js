@@ -1,5 +1,7 @@
 import { buildRestQuery } from './postgrest.js';
 import { readCfOnlyQueues, runCfOnlyDispatch } from './cfOnlyDispatch.js';
+import { handleCloudflareHook } from './cfWebhooks.js';
+import { handleCfLive } from './cfLiveSim.js';
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -67,6 +69,9 @@ export default {
       if (request.method === 'POST' && (url.pathname === '/cf/dispatch' || url.pathname === '/cf/queues')) {
         return cloudflareOnlyJob(url.pathname, env);
       }
+      if (url.pathname === '/cf/sim/run' || url.pathname === '/cf/gps' || url.pathname === '/cf/map' || url.pathname === '/cf/address-cache') {
+        return handleCfLive(request, env, runCfOnlyDispatch);
+      }
       if (request.method === 'POST' && url.pathname === '/import') return importRows(request, env);
       if (request.method === 'POST' && url.pathname === '/mirror/trip') return mirrorTrip(request, env);
       if (request.method === 'POST' && url.pathname === '/mirror/driver') return mirrorDriver(request, env);
@@ -81,17 +86,6 @@ export default {
   },
 };
 
-const LIVE_PULLS = [
-  ['drivers', 'drivers?select=*&limit=200', ['id']],
-  ['driver_locations', 'driver_locations?select=*&limit=200', ['driver_id']],
-  ['trips', 'trips?select=*&status=in.(queued,pending,accepted,going_to_pickup,in_progress,scheduled)&limit=300', ['id']],
-  ['dispatch_queue', 'dispatch_queue?select=*&limit=200', ['trip_id']],
-  ['whatsapp_conversations', 'whatsapp_conversations?select=*&limit=200', ['id']],
-  ['whatsapp_messages', 'whatsapp_messages?select=*&order=created_at.desc&limit=80', ['id']],
-  ['whatsapp_outbound_queue', 'whatsapp_outbound_queue?select=*&order=created_at.desc&limit=80', ['id']],
-  ['sms_outbound_queue', 'sms_outbound_queue?select=*&order=created_at.desc&limit=40', ['id']],
-];
-
 const APP_CRONS = [
   ['/api/dispatch-worker', 'dispatch'],
   ['/api/Agente_IA', 'agente'],
@@ -99,6 +93,7 @@ const APP_CRONS = [
 ];
 
 async function forwardHook(request, env) {
+  if (env.CRON_TARGET === 'cloudflare') return handleCloudflareHook(request, env);
   const base = String(env.APP_BASE_URL || '').replace(/\/$/, '');
   const incoming = new URL(request.url);
   let target = '';
@@ -161,50 +156,6 @@ async function ensureSync(env) {
   if (!env.LIVE_SYNC) return;
   const id = env.LIVE_SYNC.idFromName('profesional');
   await env.LIVE_SYNC.get(id).fetch('https://live-sync.internal/start');
-}
-
-async function pullLiveTables(env) {
-  const base = String(env.SUPABASE_URL || '').replace(/\/$/, '');
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!base || !key) throw new Error('Falta la conexión a Supabase en el worker');
-  for (const [table, path, primaryKey] of LIVE_PULLS) {
-    const response = await fetch(`${base}/rest/v1/${path}`, {
-      headers: {
-        apikey: key,
-        authorization: `Bearer ${key}`,
-        accept: 'application/json',
-      },
-    });
-    if (!response.ok) {
-      await recordFailure(env, 'sync', table, `Supabase respondió ${response.status}`, null);
-      continue;
-    }
-    const rows = await response.json().catch(() => null);
-    if (!Array.isArray(rows) || !rows.length) continue;
-    await upsertRows(env, table, rows, primaryKey);
-  }
-}
-
-async function upsertRows(env, table, rows, primaryKey) {
-  const keys = [...new Set(rows.flatMap((row) => Object.keys(row)))]
-    .filter((key) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key));
-  if (!keys.length) return;
-  const conflict = primaryKey.filter((key) => keys.includes(key));
-  const updates = keys.filter((key) => !conflict.includes(key))
-    .map((key) => `${quoteIdent(key)} = excluded.${quoteIdent(key)}`);
-  const sql = conflict.length
-    ? `INSERT INTO ${quoteIdent(table)} (${keys.map(quoteIdent).join(', ')}) VALUES (${keys.map(() => '?').join(', ')}) ON CONFLICT(${conflict.map(quoteIdent).join(', ')}) DO ${updates.length ? `UPDATE SET ${updates.join(', ')}` : 'NOTHING'}`
-    : `INSERT INTO ${quoteIdent(table)} (${keys.map(quoteIdent).join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`;
-  for (let index = 0; index < rows.length; index += 40) {
-    const chunk = rows.slice(index, index + 40);
-    await env.DB.batch(chunk.map((row) => env.DB.prepare(sql).bind(...keys.map((key) => {
-      const value = row[key];
-      if (value === undefined) return null;
-      if (typeof value === 'boolean') return value ? 1 : 0;
-      if (value && typeof value === 'object') return JSON.stringify(value);
-      return value;
-    }))));
-  }
 }
 
 async function tryCronLock(env) {
