@@ -14,7 +14,7 @@ import {
   pickPassengerFareRoute,
   sumOsrmRouteMetrics,
 } from '../../shared/salta-route.js';
-import { pickPrimaryHouseNumber } from '../../shared/salta-address.js';
+import { pickPrimaryHouseNumber, applyStreetNameExpansions, isVagueLocalityAddress } from '../../shared/salta-address.js';
 import {
   geocodeAddress,
   geocodeAddressMultiple,
@@ -35,7 +35,6 @@ import {
   resolveHotZoneSurchargeForPoint,
 } from './hotZones';
 import { freshGoogleLocation } from './refreshStaleGooglePlace';
-import { isVagueLocalityAddress } from '../../shared/salta-address.js';
 
 function withinMs(promise, ms) {
   return new Promise((resolve) => {
@@ -63,20 +62,16 @@ function pointInServiceArea(cleanAddress, hit) {
  */
 async function locateDashboardAddress(cleanAddress, placeId) {
   if (!cleanAddress) return null;
-  if (pickPrimaryHouseNumber(cleanAddress) != null) {
-    const official = await officialHousePin(cleanAddress).catch(() => null);
-    const fromOfficial = pointInServiceArea(cleanAddress, official);
-    if (fromOfficial) return fromOfficial;
-  }
+  const lookup = applyStreetNameExpansions(cleanAddress);
   const id = sanitizeText(placeId, 200);
-  if (id) {
+  if (id && !id.startsWith('street:')) {
     const details = await withinMs(getPlaceDetails(id), 2500);
-    const fromPlace = pointInServiceArea(cleanAddress, details);
+    const fromPlace = pointInServiceArea(lookup, details);
     if (fromPlace) return fromPlace;
   }
-  const query = /salta/i.test(cleanAddress) ? cleanAddress : `${cleanAddress}, Salta, Argentina`;
-  const resolved = await withinMs(geocodeAddress(query), 8000);
-  return pointInServiceArea(cleanAddress, resolved);
+  const query = /salta/i.test(lookup) ? lookup : `${lookup}, Salta, Argentina`;
+  const resolved = await withinMs(geocodeAddress(query), 12000);
+  return pointInServiceArea(lookup, resolved);
 }
 
 /** El CP solo ("A4400 Salta") no puede pisar la calle que escribió el operador. */

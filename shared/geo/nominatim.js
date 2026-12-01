@@ -30,6 +30,7 @@ const {
   ensureStreetCatalog,
   searchStreetCatalog,
   catalogStreetForShortQuery,
+  abbreviatedStreetMatches,
   applyStreetNameExpansions,
   isVagueLocalityAddress,
 } = require('../salta-address');
@@ -744,6 +745,54 @@ async function googlePinForCadastreStreet(query, options = {}) {
   return null;
 }
 
+/** "Pte M T de Alvear" es "Marcelo T. de Alvear" en el mapa oficial. */
+async function geocodeCatalogAlias(query) {
+  const hits = searchStreetCatalog(query, 3);
+  const street = hits[0];
+  const surname = (street?.tokens || []).filter((token) => token.length >= 4).slice(-1)[0];
+  if (!street || !surname) return null;
+  const calles = await fetchGeorefCalles(surname, { max: 10 });
+  const sameSurname = (left, right) => {
+    const a = String(left || '');
+    const b = String(right || '');
+    if (!a || !b || a.length < 4 || b.length < 4) return false;
+    if (a === b) return true;
+    const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
+    return longer.startsWith(shorter) && longer.length - shorter.length <= 1;
+  };
+  const lastName = (value) => {
+    const parts = foldStreetText(value).split(/\s+/).filter((token) => token.length >= 4);
+    return parts[parts.length - 1] || '';
+  };
+  const strict = (calles || []).find((item) => (
+    abbreviatedStreetMatches(street.name, item?.nombre)
+    || abbreviatedStreetMatches(street.fullLabel, item?.nombre)
+  ));
+  const similar = (calles || []).filter((item) => sameSurname(surname, lastName(item?.nombre)));
+  const calle = strict || (similar.length === 1 ? similar[0] : null);
+  if (!calle?.nombre) return null;
+  const door = pickPrimaryHouseNumber(query);
+  const start = Number(calle?.altura?.inicio?.izquierda || calle?.altura?.inicio?.derecha || 0);
+  const height = door || (start > 0 ? start : 1);
+  const located = await searchGeorefAddress(`${calle.nombre} ${height}`, 3);
+  const named = (item) => abbreviatedStreetMatches(street.name, item?.address?.road || calle.nombre);
+  let best = (located || []).find(named) || located?.[0];
+  if (!best && start > 0 && start !== height) {
+    const anchors = await searchGeorefAddress(`${calle.nombre} ${start}`, 2);
+    best = (anchors || []).find(named) || anchors?.[0];
+  }
+  if (best && Number.isFinite(Number(best.lat)) && Number.isFinite(Number(best.lng))) {
+    return {
+      lat: Number(best.lat),
+      lng: Number(best.lng),
+      formattedAddress: concreteAddress(query, best.formattedAddress || `${calle.nombre} ${height}, Salta`),
+      placeId: best.placeId || null,
+      geocodeSource: 'georef',
+    };
+  }
+  return geocodeAddressGoogleGap(`${calle.nombre} ${height}, Salta`, {}).catch(() => null);
+}
+
 function prepareLookupAddress(value) {
   const fromLink = placeQueryFromMapLink(value);
   const base = fromLink || String(value || '').trim();
@@ -862,6 +911,8 @@ async function geocodeAddress(address, options = {}) {
         if (formattedAddress) return { ...streetPoint, formattedAddress };
       }
     }
+    const alias = await geocodeCatalogAlias(query).catch(() => null);
+    if (alias) return alias;
     if (!(pack.missingLabel && isGoogleConfigured())) {
       const local = await fromOwnMap();
       if (local) return local;
@@ -879,6 +930,8 @@ async function geocodeAddress(address, options = {}) {
     parcelQuery: isParcelAddress(query) ? query : undefined,
   });
   if (googleGap) return googleGap;
+  const alias = await geocodeCatalogAlias(query).catch(() => null);
+  if (alias) return alias;
 
   throw new Error('No se encontró la dirección');
 }
@@ -1827,6 +1880,19 @@ async function getPlaceDetails(placeId, options = {}) {
 
   if (id.startsWith('street:')) {
     const title = decodeURIComponent(id.slice('street:'.length));
+    try {
+      const resolved = await geocodeAddress(title);
+      if (Number.isFinite(Number(resolved?.lat)) && Number.isFinite(Number(resolved?.lng))) {
+        return {
+          ...resolved,
+          placeId: resolved.placeId || id,
+          title: resolved.title || title,
+          subtitle: resolved.subtitle || 'Salta',
+        };
+      }
+    } catch {
+      // Sigue con el padrón abreviado.
+    }
     if (pickPrimaryHouseNumber(title) != null) {
       const { ranked } = await locatedOfficialHouseHits(title);
       const best = pickOfficialHouseNumber(ranked);

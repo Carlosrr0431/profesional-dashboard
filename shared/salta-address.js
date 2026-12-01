@@ -1139,6 +1139,38 @@ function significantStreetTokens(text) {
     .filter((token) => token.length >= 4 && !GENERIC_ADDRESS_TOKENS.has(token) && !HONORIFIC_TOKENS.has(token));
 }
 
+function abbreviatedStreetMatches(left, right) {
+  const words = (value) => normalizeForMatch(value)
+    .replace(/\b(?:calle|avenida|av|avda|pasaje|pje|psje|pte|presidente|dr|doctor|gral|general|cnel|coronel|tte|teniente|cap|capitan|ing|lic|prof)\b/g, ' ')
+    .split(' ')
+    .filter((token) => token && !['de', 'del', 'la', 'el', 'los', 'las', 'y'].includes(token));
+  const align = (shorter, longer) => {
+    if (!shorter.length || shorter.length > longer.length) return false;
+    if (shorter[shorter.length - 1] !== longer[longer.length - 1]) return false;
+    let index = 0;
+    for (const word of shorter) {
+      let found = false;
+      while (index < longer.length) {
+        const other = longer[index];
+        index += 1;
+        if (
+          word === other
+          || (word.length === 1 && other.startsWith(word))
+          || (other.length === 1 && word.startsWith(other))
+        ) {
+          found = true;
+          break;
+        }
+      }
+      if (!found) return false;
+    }
+    return true;
+  };
+  const a = words(left);
+  const b = words(right);
+  return align(a, b) || align(b, a);
+}
+
 function initialismMatches(road, otherText) {
   const words = (value) => normalizeForMatch(value)
     .replace(/\b(?:calle|avenida|av|avda|pasaje|pje|psje)\b/g, ' ')
@@ -1318,6 +1350,7 @@ module.exports = {
   getCatalogAddressVariants,
   searchStreetCatalog,
   catalogStreetForShortQuery,
+  abbreviatedStreetMatches,
   scoreCandidateAgainstQuery,
   formatAutocompleteInput,
   formatAddressSuggestion,
