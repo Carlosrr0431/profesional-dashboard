@@ -189,7 +189,6 @@ const DriverMapPin = memo(function DriverMapPin({
 function MapBridge({
   mapRef,
   mapFullscreen,
-  previewRoute,
   pickMode,
   onPickLocation,
   multiSelectMode,
@@ -228,34 +227,6 @@ function MapBridge({
       window.clearTimeout(timeoutId);
     };
   }, [map, mapFullscreen]);
-
-  useEffect(() => {
-    if (!previewRoute) return;
-    const coords = previewRoute.polylineCoords;
-    if (coords?.length > 1) {
-      const lngs = coords.map((point) => Number(point.lng));
-      const lats = coords.map((point) => Number(point.lat));
-      map.fitBounds(
-        [
-          [Math.min(...lats) - 0.002, Math.min(...lngs) - 0.002],
-          [Math.max(...lats) + 0.002, Math.max(...lngs) + 0.002],
-        ],
-        { padding: [72, 72], duration: 0.9 },
-      );
-      return;
-    }
-    const lat = Number(previewRoute.origin?.lat);
-    const lng = Number(previewRoute.origin?.lng);
-    if (Number.isFinite(lat) && Number.isFinite(lng)) {
-      map.flyTo([lat, lng], 16, { duration: 0.9 });
-      return;
-    }
-    const destLat = Number(previewRoute.destination?.lat);
-    const destLng = Number(previewRoute.destination?.lng);
-    if (Number.isFinite(destLat) && Number.isFinite(destLng)) {
-      map.flyTo([destLat, destLng], 16, { duration: 0.9 });
-    }
-  }, [map, previewRoute]);
 
   useMapEvents({
     click(event) {
@@ -509,7 +480,6 @@ const MapView = memo(function MapView({
         <MapBridge
           mapRef={mapRef}
           mapFullscreen={mapFullscreen}
-          previewRoute={previewRoute}
           pickMode={pickMode}
           onPickLocation={onPickLocation}
           multiSelectMode={multiSelectMode}
