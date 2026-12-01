@@ -30,6 +30,7 @@ const {
   ensureStreetCatalog,
   searchStreetCatalog,
   catalogStreetForShortQuery,
+  applyStreetNameExpansions,
   isVagueLocalityAddress,
 } = require('../salta-address');
 const { findPinnedAddresses, findPinnedAddress, pinnedAddressSuggestion, pinnedAddressById } = require('../pinned-addresses');
@@ -746,7 +747,8 @@ async function googlePinForCadastreStreet(query, options = {}) {
 function prepareLookupAddress(value) {
   const fromLink = placeQueryFromMapLink(value);
   const base = fromLink || String(value || '').trim();
-  return catalogStreetForShortQuery(base) || base;
+  const catalogued = catalogStreetForShortQuery(base) || base;
+  return applyStreetNameExpansions(catalogued);
 }
 
 async function geocodeAddress(address, options = {}) {

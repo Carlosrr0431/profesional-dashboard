@@ -1,8 +1,14 @@
-const { alignStreetNumberPins, applyStreetNameExpansions } = require('../../shared/salta-address');
+const { alignStreetNumberPins, applyStreetNameExpansions, searchStreetCatalog } = require('../../shared/salta-address');
 
 test('alvear se completa como Marcelo T. de Alvear', () => {
   expect(applyStreetNameExpansions('alvear 700')).toBe('Marcelo T. de Alvear 700');
   expect(applyStreetNameExpansions('Marcelo T. de Alvear 700')).toBe('Marcelo T. de Alvear 700');
+  expect(applyStreetNameExpansions('Calle Pte M T de Alvear 800')).toBe('Marcelo T. de Alvear 800');
+  expect(applyStreetNameExpansions('Marcelo T de Alvear 1115')).toBe('Marcelo T. de Alvear 1115');
+  const labels = searchStreetCatalog('Calle Pte M T de Alvear 800', 4).map((street) => street.fullLabel);
+  expect(labels.some((label) => /alvear/i.test(label))).toBe(true);
+  const marcelo = searchStreetCatalog('Marcelo T de Alvear 1115', 4).map((street) => street.fullLabel);
+  expect(marcelo.some((label) => /alvear/i.test(label))).toBe(true);
 });
 const { pickOfficialHouseNumber } = require('../../shared/geo/nominatim');
 

@@ -813,7 +813,7 @@ async function attachCachedCoordinates(list) {
  * una llamada a Google por sesión repetida.
  */
 async function autocompleteAddressSalta(query, limit = 8, options = {}) {
-  const text = fixCommonPoiTypos(String(query || '').trim());
+  const text = applyStreetNameExpansions(fixCommonPoiTypos(String(query || '').trim()));
   if (!text || text.length < 2 || !isGoogleConfigured()) return [];
 
   const expand = options?.expand === true;

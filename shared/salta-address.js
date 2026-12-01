@@ -304,6 +304,13 @@ function applyPhoneticCorrections(text) {
 
 function applyStreetNameExpansions(text) {
   let result = String(text || '');
+  // "Pte M T de Alvear" y "Marcelo T de Alvear" son la misma calle. Si se reemplaza
+  // solo "alvear", queda "Pte M T de Marcelo T. de Alvear" y Google no la encuentra.
+  result = result.replace(
+    /\b(?:calle\s+)?(?:(?:pte|presidente)\.?\s+)?m\.?\s*t\.?\s+de\s+alvear\b/gi,
+    'Marcelo T. de Alvear',
+  );
+  result = result.replace(/\bmarcelo\s+t\.?\s+de\s+alvear\b/gi, 'Marcelo T. de Alvear');
   const fold = (value) => String(value || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -525,8 +532,15 @@ function searchStreetCatalog(query, limit = 8) {
       wantsType = STREET_QUERY_TYPES[token];
       continue;
     }
-    if (STREET_QUERY_SKIP.has(token) || /^\d+$/.test(token)) continue;
+    if (STREET_QUERY_SKIP.has(token) || /^\d+$/.test(token) || token.length < 3) continue;
     content.push(token);
+  }
+  if (/\balvear\b/.test(normalizeForMatch(query))) {
+    const withoutGivenName = content.filter((token) => token !== 'marcelo' && token !== 'presidente');
+    if (withoutGivenName.some((token) => token === 'alvear')) {
+      content.length = 0;
+      content.push(...withoutGivenName);
+    }
   }
   if (!content.some((token) => token.length >= 3)) return [];
 
@@ -1134,6 +1148,9 @@ function initialismMatches(road, otherText) {
   const roadWords = words(road);
   const queryWords = words(otherText);
   if (roadWords.length < 2 || roadWords.length !== queryWords.length) return false;
+  if (!roadWords.some((word) => word.length === 1) && !queryWords.some((word) => word.length === 1)) {
+    return false;
+  }
   return roadWords.every((word, index) => {
     const other = queryWords[index];
     if (word === other) return true;
