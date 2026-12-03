@@ -1,0 +1,29 @@
+{
+  "name": "profesional-dashboard",
+  "account_id": "ed192814dc05d7a9c822e8578822a042",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-03",
+  "containers": [
+    {
+      "class_name": "DashboardContainer",
+      "image": "../../Dockerfile",
+      "max_instances": 3,
+      "instance_type": "standard-1"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "DASHBOARD_CONTAINER",
+        "class_name": "DashboardContainer"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["DashboardContainer"]
+    }
+  ]
+}
+

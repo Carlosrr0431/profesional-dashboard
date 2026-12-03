@@ -1,0 +1,11 @@
+{
+  "name": "profesional-dashboard-container",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@cloudflare/containers": "^0.3.7"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  }
+}

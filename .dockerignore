@@ -1,0 +1,17 @@
+node_modules/
+.next/
+.git/
+.gitignore
+.env
+.env.*
+!.env.example
+__tests__/
+coverage/
+cloudflare/
+supabase/
+*.log
+*.md
+.vscode/
+.cursor/
+.agents/
+
