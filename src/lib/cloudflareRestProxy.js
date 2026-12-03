@@ -265,14 +265,52 @@ async function writeOnly(options, parsed) {
   return cloudflareResult(parsed.table, options.method, payload);
 }
 
+async function readBodyText(options) {
+  const body = options?.body;
+  if (body == null || body === '') return '';
+  if (typeof body === 'string') return body;
+  try {
+    return await new Response(body).text();
+  } catch {
+    return '';
+  }
+}
+
+async function rpcViaCloudflare(name, raw) {
+  const config = platformConfig();
+  if (!config) return null;
+  let args = {};
+  if (raw) {
+    try { args = JSON.parse(raw); } catch { args = {}; }
+  }
+  const response = await directFetch(`${config.baseUrl}/rpc`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${config.secret}`,
+      accept: 'application/json',
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ rpc: name, args }),
+    cache: 'no-store',
+  });
+  if (response.headers.get('x-rpc-executed') === '1') return response;
+  throw new Error('Cloudflare no pudo ejecutar la función');
+}
+
 export async function proxySupabaseRest(input, init) {
   const url = typeof Request !== 'undefined' && input instanceof Request ? input.url : String(input || '');
   const options = requestOptions(input, init);
   const parsed = isProjectRest(url);
   if (!parsed || !platformConfig()) return directFetch(input, init || options);
   if (parsed.rpc) {
-    logOnce(`rpc:${parsed.rpc}`, 'lectura', parsed.rpc, 'Esa función queda en Supabase.');
-    return directFetch(url, options);
+    const raw = await readBodyText(options);
+    try {
+      const executed = await rpcViaCloudflare(parsed.rpc, raw);
+      if (executed) return executed;
+    } catch (error) {
+      logOnce(`rpc:${parsed.rpc}`, 'lectura', parsed.rpc, error.message || 'Cloudflare no pudo ejecutar la función');
+    }
+    return directFetch(url, { ...options, body: raw || undefined });
   }
   const plan = restPlan(parsed.table, options.method || 'GET');
   if (plan === 'supabase-only') return directFetch(url, options);
