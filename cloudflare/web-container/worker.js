@@ -65,14 +65,14 @@ export class DashboardContainer extends Container {
   enableInternet = true;
 
   constructor(ctx, env) {
-    super(ctx, env);
+    super(ctx, env, { envVars: collectRuntimeEnv(env) });
     this.envVars = collectRuntimeEnv(env);
   }
 }
 
 export default {
   async fetch(request, env) {
-    const container = getContainer(env.DASHBOARD_CONTAINER, 'profesional-web-primary');
+    const container = getContainer(env.DASHBOARD_CONTAINER, 'profesional-web-live');
     return container.fetch(request);
   },
 };
